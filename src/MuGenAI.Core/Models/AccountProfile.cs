@@ -91,9 +91,12 @@ public sealed class ProfileRegistryData
 {
     public int SchemaVersion { get; set; } = 1;
     public List<AccountProfile> Profiles { get; set; } = [];
+    public List<string> PendingDeletedFolders { get; set; } = [];
 }
 
 public sealed record ProfileDeleteResult(
     bool Success,
     string? ErrorMessage = null,
-    bool FolderDeleted = false);
+    bool FolderDeleted = false,
+    bool PendingCleanupOnExit = false,
+    string? FolderErrorMessage = null);

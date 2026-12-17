@@ -87,8 +87,11 @@ public sealed class PortablePaths
         Directory.CreateDirectory(DataDirectory);
         Directory.CreateDirectory(CefDirectory);
         Directory.CreateDirectory(ProfilesDirectory);
-        Directory.CreateDirectory(MuseProfileDirectory);
-        Directory.CreateDirectory(GeminiProfileDirectory);
+        if (!File.Exists(ProfilesFilePath))
+        {
+            Directory.CreateDirectory(MuseProfileDirectory);
+            Directory.CreateDirectory(GeminiProfileDirectory);
+        }
         Directory.CreateDirectory(DownloadsDirectory);
         Directory.CreateDirectory(LogsDirectory);
         Directory.CreateDirectory(UpdatesDirectory);

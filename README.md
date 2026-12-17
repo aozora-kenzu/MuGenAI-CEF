@@ -2,7 +2,7 @@
 
 <img src="Assets/appicon.png" alt="MuGenAI-CEF Logo" width="96" height="96" />
 
-<h1>MuGenAI-CEF v2 (v2.0.0)</h1>
+<h1>MuGenAI-CEF v2 (v2.0.1)</h1>
 
 <p><strong>Portable Multi-Account CEF Launcher &amp; Windows Desktop Client for Muse &amp; Gemini</strong><br />
 Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> + <strong>Chromium Embedded Framework (CefGlue.Next)</strong> &middot; Styled with Zed-Inspired GitHub Dark UI &amp; IoskeleyMono</p>
@@ -68,7 +68,7 @@ All application settings, profile registry metadata, CEF runtime files, browser 
 - **Automatic v1.0.0 Profile Migration & Per-Account Settings** — Automatically detects and registers legacy `data/profiles/muse` and `data/profiles/gemini` sessions in `data/profiles.json`, persists per-account zoom factors, and includes an optional **Open last workspace on startup** toggle.
 - **Isolated CEF Profiles & Fail-Closed Security** — Dedicated `CefRequestContext` cache folders with strict path-traversal guards, in-app `AuthPopupWindow` for Google/Muse OAuth (with regional Google cookie-propagation routes, automatic return to Gemini after sign-in, and fail-closed media denial), explicit session-only confirmation modal for camera/microphone on exact service hosts, fail-closed browser permission prompts (denying native Chromium notifications so only MuGenAI-CEF toasts appear), fail-closed external URI filtering (`mailto:`/`tel:` on user gesture only), and default-browser routing for external links.
 - **Profile-Aware System Tray, Windows Toasts & CLI/IPC** — Dynamic system tray menu listing all accounts and their live running state, background/tray audio alerts (`mixkit-positive-notification-951.wav`) paired with clickable **Windows Toast Notifications** labeled by account (e.g., `Gemini · Work finished`) that focus the exact profile window, plus single-instance CLI/IPC routing (`--launcher`, `--profile <id>`, `--split <id1>,<id2>`).
-- **CEF Performance Tuning & Verified Self-Updater** — Built-in **CEF Performance** controls in the **About** modal (`--disable-gpu-vsync`, `--enable-gpu-rasterization` + `--enable-zero-copy`, `--disable-direct-composition`, instant **Reduced motion**, **Throttle hidden tab**), EcoQoS throttling mitigation, crash-loop-safe renderer recovery, and fail-closed SHA-256 **Update & Restart** self-updater via `aozora-kenzu/MuGenAI-CEF` GitHub Releases that replaces only `MuGenAI-CEF.exe` while preserving `data/`.
+- **Hardware DirectComposition, CEF Performance Tuning & Verified Self-Updater** — Hardware `AngleEgl` + `DirectComposition` shell compositing, subprocess-wide Windows EcoQoS mitigation, trimmed Chromium background services, built-in **CEF Performance** controls in the **About** modal (`--disable-gpu-vsync`, `--enable-gpu-rasterization` + `--enable-zero-copy`, `--disable-direct-composition` fallback, instant **Reduced motion**, **Throttle hidden tab**), crash-loop-safe renderer recovery, and fail-closed SHA-256 **Update & Restart** self-updater via `aozora-kenzu/MuGenAI-CEF` GitHub Releases that replaces only `MuGenAI-CEF.exe` while preserving `data/`.
 
 ## CLI Arguments & Shortcuts
 
@@ -97,7 +97,7 @@ Because `MuGenAI-CEF` uses a single-instance Named Mutex + Named Pipe IPC per po
 
 Prerequisites: Windows 10 (1903+) / Windows 11 (x64). No separate WebView2 Runtime or system installer is required.
 
-1. Download `MuGenAI-CEF.exe` (or `MuGenAI-CEF-v2.0.0-win-x64-portable.zip`) from GitHub Releases (`aozora-kenzu/MuGenAI-CEF`) and place it in any writable folder.
+1. Download `MuGenAI-CEF.exe` (or `MuGenAI-CEF-v2.0.1-win-x64-portable.zip`) from GitHub Releases (`aozora-kenzu/MuGenAI-CEF`) and place it in any writable folder.
 2. Launch `MuGenAI-CEF.exe`. On first run, click **Download CEF Runtime** to download and verify `MuGenAI-CEF-runtime-158.0.7-win-x64.zip` into `data/cef/` automatically (one-time setup per CEF version).
 3. For offline/manual setup, download `MuGenAI-CEF-runtime-158.0.7-win-x64.zip` from release tag `cef-runtime-158.0.7`, extract its contents into `data/cef/`, and click **Retry**.
 
@@ -137,7 +137,7 @@ Prerequisites: **.NET 10 SDK** on Windows x64.
 build.bat --no-pause
 ```
 
-`build.bat` runs `scripts/publish.ps1`, executes all unit tests, publishes the single-file `win-x64` binary (`dist\win-x64\MuGenAI-CEF.exe`, without bundled CEF files), writes `dist\win-x64\MuGenAI-CEF.exe.sha256`, and packages `dist\MuGenAI-CEF-v2.0.0-win-x64-portable.zip` + `.sha256`.
+`build.bat` runs `scripts/publish.ps1`, executes all unit tests, publishes the single-file `win-x64` binary (`dist\win-x64\MuGenAI-CEF.exe`, without bundled CEF files), writes `dist\win-x64\MuGenAI-CEF.exe.sha256`, and packages `dist\MuGenAI-CEF-v2.0.1-win-x64-portable.zip` + `.sha256`.
 
 To package the standalone CEF runtime archive for GitHub Releases tag `cef-runtime-158.0.7` (and optionally populate `dist\win-x64\data\cef\` for local testing):
 
@@ -149,7 +149,7 @@ Manual commands:
 
 ```powershell
 dotnet test MuGenAI-CEF.slnx -c Release --nologo
-.\scripts\publish.ps1 -Configuration Release -Runtime win-x64 -VersionTag v2.0.0
+.\scripts\publish.ps1 -Configuration Release -Runtime win-x64 -VersionTag v2.0.1
 ```
 
 ## Solution Architecture
@@ -169,7 +169,7 @@ MuGenAI-CEF/
 |   |-- MuGenAI.Core/               # PortablePaths, AccountProfile, ProfileStore, LaunchArgumentParser, CEF validator/installer, UpdateService
 |   `-- MuGenAI.App/                # Avalonia 12 Launcher & multi-window WorkspaceWindow, AppShellCoordinator, CefBrowserHost, Tray/Toast/IPC
 |-- tests/
-|   `-- MuGenAI.Core.Tests/         # xUnit core test suite (33 tests)
+|   `-- MuGenAI.Core.Tests/         # xUnit core test suite (36 tests)
 |-- docs/
 |   `-- screenshots/
 `-- .github/

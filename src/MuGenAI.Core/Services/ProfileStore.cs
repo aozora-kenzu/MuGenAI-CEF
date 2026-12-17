@@ -16,6 +16,8 @@ public sealed class ProfileStore
     public const string DefaultGeminiFolderName = "gemini";
     public const int MaxProfileNameLength = 48;
 
+    private static readonly int[] DeleteRetryDelaysMs = [100, 150, 250, 350, 500];
+
     private static readonly HashSet<string> ReservedFolderNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "_shared", ".", "..",
@@ -33,6 +35,7 @@ public sealed class ProfileStore
     private readonly PortablePaths _paths;
     private readonly object _sync = new();
     private List<AccountProfile> _profiles = [];
+    private List<string> _pendingDeletedFolders = [];
     private bool _loaded;
 
     public ProfileStore(PortablePaths paths)
@@ -49,17 +52,25 @@ public sealed class ProfileStore
                 if (TryReadRegistry(_paths.ProfilesFilePath, out var loaded))
                 {
                     var sanitized = SanitizeProfiles(loaded.Profiles);
+                    var rawPending = loaded.PendingDeletedFolders ?? [];
+                    var sanitizedPending = SanitizePendingFolders(rawPending, sanitized);
+
                     if (sanitized.Count == 0)
                     {
                         sanitized = CreateDefaultMigratedProfiles(legacySettings);
-                        SaveLocked(sanitized);
+                        sanitizedPending = SanitizePendingFolders(sanitizedPending, sanitized);
+                        _profiles = sanitized;
+                        _pendingDeletedFolders = sanitizedPending;
+                        SaveLocked();
                     }
-                    else if (!ProfilesEqual(loaded.Profiles, sanitized))
+                    else
                     {
-                        SaveLocked(sanitized);
+                        _profiles = sanitized;
+                        _pendingDeletedFolders = sanitizedPending;
+                        if (!ProfilesEqual(loaded.Profiles, sanitized) || !StringListEqual(rawPending, sanitizedPending))
+                            SaveLocked();
                     }
 
-                    _profiles = sanitized;
                     _loaded = true;
                     return SnapshotLocked();
                 }
@@ -67,9 +78,9 @@ public sealed class ProfileStore
                 BackupCorruptRegistryFile();
             }
 
-            var migrated = CreateDefaultMigratedProfiles(legacySettings);
-            SaveLocked(migrated);
-            _profiles = migrated;
+            _profiles = CreateDefaultMigratedProfiles(legacySettings);
+            _pendingDeletedFolders = [];
+            SaveLocked();
             _loaded = true;
             return SnapshotLocked();
         }
@@ -93,6 +104,15 @@ public sealed class ProfileStore
                 .Where(p => p.ServiceId == serviceId)
                 .Select(static p => p.Clone())
                 .ToArray();
+        }
+    }
+
+    public IReadOnlyList<string> GetPendingDeletedFolders()
+    {
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            return [.. _pendingDeletedFolders];
         }
     }
 
@@ -137,7 +157,7 @@ public sealed class ProfileStore
             Directory.CreateDirectory(profileDir);
 
             _profiles.Add(profile);
-            SaveLocked(_profiles);
+            SaveLocked();
             return profile.Clone();
         }
     }
@@ -160,7 +180,7 @@ public sealed class ProfileStore
             if (!string.IsNullOrWhiteSpace(newAccentColor))
                 target.AccentColor = ProfileColorPalette.NormalizeColor(newAccentColor, target.ServiceId);
 
-            SaveLocked(_profiles);
+            SaveLocked();
             return target.Clone();
         }
     }
@@ -184,7 +204,7 @@ public sealed class ProfileStore
                 return true;
 
             target.ZoomFactor = clamped;
-            SaveLocked(_profiles);
+            SaveLocked();
             return true;
         }
     }
@@ -203,7 +223,7 @@ public sealed class ProfileStore
                 return false;
 
             target.LastUsedUtc = timestampUtc ?? DateTimeOffset.UtcNow;
-            SaveLocked(_profiles);
+            SaveLocked();
             return true;
         }
     }
@@ -234,16 +254,126 @@ public sealed class ProfileStore
             removed = _profiles[index];
             hasSafeFolder = _paths.TryResolveProfileDirectory(removed.FolderName, out safeFolderPath);
             _profiles.RemoveAt(index);
-            SaveLocked(_profiles);
+            SaveLocked();
         }
 
         var folderDeleted = false;
-        if (deleteProfileFolder && hasSafeFolder && Directory.Exists(safeFolderPath))
+        var pendingCleanupOnExit = false;
+        string? folderError = null;
+
+        if (deleteProfileFolder && hasSafeFolder)
         {
-            folderDeleted = TryDeleteDirectoryWithRetry(safeFolderPath);
+            if (!Directory.Exists(safeFolderPath))
+            {
+                folderDeleted = true;
+            }
+            else
+            {
+                folderDeleted = TryDeleteDirectoryWithRetry(safeFolderPath, out folderError);
+                if (!folderDeleted && Directory.Exists(safeFolderPath))
+                {
+                    // CEF's NetworkService/BrowserContext may still hold a handle until CefRuntime.Shutdown().
+                    // Persist the folder name so shutdown (after CEF exits) and next startup cleanly remove it.
+                    lock (_sync)
+                    {
+                        var stillUsedByActiveProfile = _profiles.Any(p =>
+                            p.FolderName.Equals(removed.FolderName, StringComparison.OrdinalIgnoreCase));
+                        if (!stillUsedByActiveProfile &&
+                            IsSafeFolderName(removed.FolderName) &&
+                            !_pendingDeletedFolders.Contains(removed.FolderName, StringComparer.OrdinalIgnoreCase))
+                        {
+                            _pendingDeletedFolders.Add(removed.FolderName);
+                            SaveLocked();
+                        }
+                    }
+
+                    pendingCleanupOnExit = true;
+                }
+            }
         }
 
-        return new ProfileDeleteResult(true, null, folderDeleted);
+        return new ProfileDeleteResult(true, null, folderDeleted, pendingCleanupOnExit, folderError);
+    }
+
+    // Attempts to remove any profile folders whose deletion was deferred due to active CEF file locks.
+    // Call before CefRuntimeBootstrap.Initialize (startup) and right after CefRuntimeBootstrap.Shutdown (exit).
+    public IReadOnlyList<string> PurgePendingDeletedFolders()
+    {
+        List<string> candidates;
+        HashSet<string> activeFolders;
+
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (_pendingDeletedFolders.Count == 0)
+                return [];
+
+            candidates = [.. _pendingDeletedFolders];
+            activeFolders = new HashSet<string>(
+                _profiles.Select(static p => p.FolderName),
+                StringComparer.OrdinalIgnoreCase);
+        }
+
+        var removedFromDisk = new List<string>();
+        var clearedFromQueue = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var folderName in candidates)
+        {
+            if (!IsSafeFolderName(folderName) ||
+                activeFolders.Contains(folderName) ||
+                !_paths.TryResolveProfileDirectory(folderName, out var fullPath))
+            {
+                clearedFromQueue.Add(folderName);
+                continue;
+            }
+
+            if (!Directory.Exists(fullPath))
+            {
+                clearedFromQueue.Add(folderName);
+                continue;
+            }
+
+            if (TryDeleteDirectoryWithRetry(fullPath, out _))
+            {
+                removedFromDisk.Add(folderName);
+                clearedFromQueue.Add(folderName);
+            }
+        }
+
+        if (clearedFromQueue.Count > 0)
+        {
+            lock (_sync)
+            {
+                var before = _pendingDeletedFolders.Count;
+                _pendingDeletedFolders.RemoveAll(f => clearedFromQueue.Contains(f));
+                if (_pendingDeletedFolders.Count != before)
+                    SaveLocked();
+            }
+        }
+
+        return removedFromDisk;
+    }
+
+    // Clears an idle profile's directory safely (normalizing attributes and sweeping unlocked files).
+    public bool TryClearIdleProfileDirectory(string profileId, out string? errorMessage)
+    {
+        errorMessage = null;
+        var profile = FindById(profileId);
+        if (profile is null)
+        {
+            errorMessage = "Profile not found.";
+            return false;
+        }
+
+        if (!_paths.TryResolveProfileDirectory(profile.FolderName, out var fullPath))
+        {
+            errorMessage = "Invalid profile folder path.";
+            return false;
+        }
+
+        var cleared = !Directory.Exists(fullPath) || TryDeleteDirectoryWithRetry(fullPath, out errorMessage);
+        Directory.CreateDirectory(fullPath);
+        return cleared;
     }
 
     public string GetProfileDirectoryPath(AccountProfile profile)
@@ -422,6 +552,34 @@ public sealed class ProfileStore
         return result;
     }
 
+    private List<string> SanitizePendingFolders(IEnumerable<string>? rawFolders, IReadOnlyList<AccountProfile> activeProfiles)
+    {
+        var result = new List<string>();
+        if (rawFolders is null)
+            return result;
+
+        var activeFolderSet = new HashSet<string>(
+            activeProfiles.Select(static p => p.FolderName),
+            StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in rawFolders)
+        {
+            var folder = raw?.Trim() ?? string.Empty;
+            if (!IsSafeFolderName(folder) ||
+                activeFolderSet.Contains(folder) ||
+                !_paths.TryResolveProfileDirectory(folder, out _) ||
+                !seen.Add(folder))
+            {
+                continue;
+            }
+
+            result.Add(folder);
+        }
+
+        return result;
+    }
+
     private (string Id, string FolderName) GenerateUniqueIdentityLocked(string baseSlug)
     {
         for (var attempt = 0; attempt < 32; attempt++)
@@ -433,7 +591,8 @@ public sealed class ProfileStore
 
             var idExists = _profiles.Any(p => p.Id.Equals(candidate, StringComparison.OrdinalIgnoreCase));
             var folderExists = _profiles.Any(p => p.FolderName.Equals(candidate, StringComparison.OrdinalIgnoreCase));
-            if (idExists || folderExists || !IsSafeFolderName(candidate))
+            var pendingExists = _pendingDeletedFolders.Contains(candidate, StringComparer.OrdinalIgnoreCase);
+            if (idExists || folderExists || pendingExists || !IsSafeFolderName(candidate))
                 continue;
 
             if (_paths.TryResolveProfileDirectory(candidate, out var fullPath) && !Directory.Exists(fullPath))
@@ -520,7 +679,7 @@ public sealed class ProfileStore
         }
     }
 
-    private void SaveLocked(List<AccountProfile> profiles)
+    private void SaveLocked()
     {
         var dir = Path.GetDirectoryName(_paths.ProfilesFilePath);
         if (!string.IsNullOrEmpty(dir))
@@ -529,7 +688,8 @@ public sealed class ProfileStore
         var payload = new ProfileRegistryData
         {
             SchemaVersion = 1,
-            Profiles = profiles
+            Profiles = _profiles,
+            PendingDeletedFolders = _pendingDeletedFolders
         };
 
         var tempFile = _paths.ProfilesFilePath + ".tmp";
@@ -566,26 +726,168 @@ public sealed class ProfileStore
         return true;
     }
 
-    private static bool TryDeleteDirectoryWithRetry(string fullPath)
+    private static bool StringListEqual(List<string> original, List<string> sanitized)
     {
-        for (var attempt = 0; attempt < 4; attempt++)
+        if (original.Count != sanitized.Count)
+            return false;
+
+        for (var i = 0; i < original.Count; i++)
+        {
+            if (!string.Equals(original[i], sanitized[i], StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryDeleteDirectoryWithRetry(string fullPath, out string? lastError)
+    {
+        lastError = null;
+        if (!Directory.Exists(fullPath))
+            return true;
+
+        for (var attempt = 0; attempt < DeleteRetryDelaysMs.Length; attempt++)
         {
             try
             {
-                if (Directory.Exists(fullPath))
-                    Directory.Delete(fullPath, recursive: true);
+                ClearReadOnlyAttributes(fullPath);
+                Directory.Delete(fullPath, recursive: true);
                 return true;
             }
-            catch (IOException)
+            catch (DirectoryNotFoundException)
             {
-                Thread.Sleep(150);
+                return true;
             }
-            catch (UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Thread.Sleep(150);
+                lastError = ex.Message;
+
+                // Sweep all unlocked files and empty subfolders even if a single lock file is held.
+                DeleteUnlockedEntriesBestEffort(fullPath);
+                if (!Directory.Exists(fullPath))
+                    return true;
+
+                // On first lock failure, nudge GC once so any disposed CefGlue wrappers release refcounts.
+                if (attempt == 0)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+
+                Thread.Sleep(DeleteRetryDelaysMs[attempt]);
             }
         }
 
-        return !Directory.Exists(fullPath);
+        if (!Directory.Exists(fullPath))
+            return true;
+
+        try
+        {
+            Directory.Delete(fullPath, recursive: true);
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            lastError = ex.Message;
+            return !Directory.Exists(fullPath);
+        }
+    }
+
+    private static void ClearReadOnlyAttributes(string rootPath)
+    {
+        try
+        {
+            var rootInfo = new DirectoryInfo(rootPath);
+            if (!rootInfo.Exists)
+                return;
+
+            if ((rootInfo.Attributes & FileAttributes.ReadOnly) != 0)
+                rootInfo.Attributes &= ~FileAttributes.ReadOnly;
+
+            foreach (var file in rootInfo.EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    if ((file.Attributes & FileAttributes.ReadOnly) != 0)
+                        file.Attributes &= ~FileAttributes.ReadOnly;
+                }
+                catch
+                {
+                    // Best-effort attribute normalization.
+                }
+            }
+
+            foreach (var dir in rootInfo.EnumerateDirectories("*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    if ((dir.Attributes & FileAttributes.ReadOnly) != 0)
+                        dir.Attributes &= ~FileAttributes.ReadOnly;
+                }
+                catch
+                {
+                    // Best-effort attribute normalization.
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort attribute normalization.
+        }
+    }
+
+    private static void DeleteUnlockedEntriesBestEffort(string rootPath)
+    {
+        if (!Directory.Exists(rootPath))
+            return;
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(rootPath, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    var attrs = File.GetAttributes(file);
+                    if ((attrs & FileAttributes.ReadOnly) != 0)
+                        File.SetAttributes(file, attrs & ~FileAttributes.ReadOnly);
+                    File.Delete(file);
+                }
+                catch
+                {
+                    // Keep sweeping remaining unlocked files.
+                }
+            }
+
+            var subDirs = Directory.EnumerateDirectories(rootPath, "*", SearchOption.AllDirectories)
+                .OrderByDescending(static d => d.Length);
+            foreach (var subDir in subDirs)
+            {
+                try
+                {
+                    Directory.Delete(subDir, recursive: false);
+                }
+                catch
+                {
+                    // Non-empty (locked file inside) or still in use.
+                }
+            }
+
+            try
+            {
+                Directory.Delete(rootPath, recursive: false);
+            }
+            catch
+            {
+                // Still has locked entries; caller will retry or defer to exit.
+            }
+        }
+        catch
+        {
+            // Ignore enumeration errors during best-effort sweep.
+        }
     }
 }

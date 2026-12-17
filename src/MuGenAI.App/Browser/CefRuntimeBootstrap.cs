@@ -147,9 +147,25 @@ internal sealed class MuGenAICefApp : CefApp
         foreach (var entry in CefCommandLineOptions.GetSwitchEntries(_settings ?? new AppSettings()))
         {
             if (string.IsNullOrEmpty(entry.Value))
+            {
                 commandLine.AppendSwitch(entry.Name);
+            }
+            else if (entry.Name.Equals("disable-features", StringComparison.OrdinalIgnoreCase) &&
+                     commandLine.HasSwitch(entry.Name))
+            {
+                var existing = commandLine.GetSwitchValue(entry.Name);
+                var merged = string.IsNullOrWhiteSpace(existing)
+                    ? entry.Value
+                    : string.Join(",", existing
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Concat(entry.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        .Distinct(StringComparer.OrdinalIgnoreCase));
+                commandLine.AppendSwitch(entry.Name, merged);
+            }
             else
+            {
                 commandLine.AppendSwitch(entry.Name, entry.Value);
+            }
         }
     }
 }

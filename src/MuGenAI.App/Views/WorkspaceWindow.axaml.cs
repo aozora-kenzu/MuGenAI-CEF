@@ -379,6 +379,8 @@ public sealed partial class WorkspaceWindow : Window
         _toastCts?.Dispose();
         _primaryPane.Host.Dispose();
         _secondaryPane?.Host.Dispose();
+        PrimaryContainer.Child = null;
+        SecondaryContainer.Child = null;
     }
 
     private void RefreshHeaderVisuals()

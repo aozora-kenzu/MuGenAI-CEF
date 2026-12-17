@@ -52,6 +52,7 @@ public sealed class AppShellCoordinator
         _logHub = logHub;
 
         _profileStore.LoadOrMigrate(_settings);
+        PurgePendingDeletedFolders("startup");
 
         _shellVm = new MainViewModel(_paths, _settingsStore, _settings, _logHub);
         _launcherVm = new LauncherViewModel(_shellVm);
@@ -234,15 +235,18 @@ public sealed class AppShellCoordinator
         // Profile is idle: remove and recreate its local browser profile folder cleanly.
         try
         {
-            var dir = _profileStore.GetProfileDirectoryPath(profile);
-            await Task.Run(() =>
+            string? clearError = null;
+            var cleared = await Task.Run(() => _profileStore.TryClearIdleProfileDirectory(profile.Id, out clearError));
+            if (cleared)
             {
-                if (Directory.Exists(dir))
-                    Directory.Delete(dir, recursive: true);
-                Directory.CreateDirectory(dir);
-            });
-            _logHub.Info($"Cleared idle profile folder for '{profile.DisplayTitle}'.");
-            _shellVm.ShowToast($"{profile.DisplayTitle} session cleared.", ToastLevel.Success);
+                _logHub.Info($"Cleared idle profile folder for '{profile.DisplayTitle}'.");
+                _shellVm.ShowToast($"{profile.DisplayTitle} session cleared.", ToastLevel.Success);
+            }
+            else
+            {
+                _logHub.Warn($"Partially cleared idle profile folder for '{profile.DisplayTitle}': {clearError}");
+                _shellVm.ShowToast($"{profile.DisplayTitle} cleared (some locked CEF files remain until app exit).", ToastLevel.Warning, 5000);
+            }
         }
         catch (Exception ex)
         {
@@ -251,22 +255,45 @@ public sealed class AppShellCoordinator
         }
     }
 
-    public void DeleteProfile(string profileId)
+    public async Task DeleteProfileAsync(string profileId)
     {
         var profile = _profileStore.FindById(profileId);
         if (profile is null)
             return;
 
-        var result = _profileStore.DeleteProfile(profileId, isCurrentlyRunning: IsProfileRunning(profileId), deleteProfileFolder: true);
+        if (IsProfileRunning(profileId))
+        {
+            _shellVm.ShowToast("Cannot delete a profile while its window is open.", ToastLevel.Warning);
+            return;
+        }
+
+        var result = await Task.Run(() =>
+            _profileStore.DeleteProfile(profileId, isCurrentlyRunning: false, deleteProfileFolder: true));
+
         if (!result.Success)
         {
             _shellVm.ShowToast(result.ErrorMessage ?? "Could not delete profile.", ToastLevel.Warning);
             return;
         }
 
+        ClearDeletedProfileFromLastWorkspace(profile.Id);
         RefreshLauncherProfiles();
-        _logHub.Info($"Deleted account profile '{profile.DisplayTitle}' (folderRemoved={result.FolderDeleted}).");
-        _shellVm.ShowToast($"Deleted {profile.DisplayTitle}.", ToastLevel.Success);
+
+        if (result.FolderDeleted)
+        {
+            _logHub.Info($"Deleted account profile '{profile.DisplayTitle}' and removed data\\profiles\\{profile.FolderName}.");
+            _shellVm.ShowToast($"Deleted {profile.DisplayTitle}.", ToastLevel.Success);
+        }
+        else if (result.PendingCleanupOnExit)
+        {
+            _logHub.Warn($"Deleted account profile '{profile.DisplayTitle}', but data\\profiles\\{profile.FolderName} is locked by active CEF runtime ({result.FolderErrorMessage ?? "file in use"}). Scheduled automatic removal on exit.");
+            _shellVm.ShowToast($"Deleted {profile.DisplayTitle} — locked folder will be removed on exit.", ToastLevel.Info, 5000);
+        }
+        else
+        {
+            _logHub.Warn($"Deleted account profile '{profile.DisplayTitle}', but folder data\\profiles\\{profile.FolderName} could not be removed ({result.FolderErrorMessage ?? "unknown error"}).");
+            _shellVm.ShowToast($"Deleted {profile.DisplayTitle}, but profile folder could not be removed.", ToastLevel.Warning, 5000);
+        }
     }
 
     public Task<bool> LaunchProfileAsync(string profileId)
@@ -648,7 +675,47 @@ public sealed class AppShellCoordinator
         {
             DisposeServices();
             CefRuntimeBootstrap.Shutdown();
+            PurgePendingDeletedFolders("shutdown");
             _desktop.Shutdown();
+        }
+    }
+
+    private void ClearDeletedProfileFromLastWorkspace(string deletedProfileId)
+    {
+        var last = _settings.LastWorkspace;
+        if (last is null)
+            return;
+
+        var changed = false;
+        if (string.Equals(last.PrimaryProfileId, deletedProfileId, StringComparison.OrdinalIgnoreCase))
+        {
+            last.PrimaryProfileId = null;
+            last.IsSplit = false;
+            changed = true;
+        }
+
+        if (string.Equals(last.SecondaryProfileId, deletedProfileId, StringComparison.OrdinalIgnoreCase))
+        {
+            last.SecondaryProfileId = null;
+            last.IsSplit = false;
+            changed = true;
+        }
+
+        if (changed)
+            _shellVm.SaveSettings();
+    }
+
+    private void PurgePendingDeletedFolders(string stage)
+    {
+        try
+        {
+            var purged = _profileStore.PurgePendingDeletedFolders();
+            foreach (var folder in purged)
+                _logHub.Info($"Removed deferred profile folder data\\profiles\\{folder} during {stage}.");
+        }
+        catch (Exception ex)
+        {
+            _logHub.Warn($"Failed to purge deferred profile folders during {stage}: {ex.Message}");
         }
     }
 

@@ -16,6 +16,10 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Disable Windows EcoQoS/power throttling before branching into CEF subprocesses
+        // so browser, GPU, and renderer processes all avoid Efficiency Mode frame throttling.
+        ProcessPerformanceHelper.DisablePowerThrottling();
+
         if (CefRuntimeBootstrap.TryExecuteSubprocess(args, out var subprocessExitCode))
             return subprocessExitCode;
 
@@ -31,12 +35,13 @@ internal static class Program
             return 0;
         }
 
+        var startupSettings = new SettingsStore(paths).LoadSettings();
+
         SingleInstance = singleInstance;
         InitialLaunchRequest = launchRequest;
-        ProcessPerformanceHelper.DisablePowerThrottling();
         try
         {
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            BuildAvaloniaApp(startupSettings.DisableDirectComposition).StartWithClassicDesktopLifetime(args);
             return 0;
         }
         finally
@@ -45,16 +50,34 @@ internal static class Program
         }
     }
 
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .With(new Win32PlatformOptions
+    public static AppBuilder BuildAvaloniaApp() => BuildAvaloniaApp(disableDirectComposition: false);
+
+    public static AppBuilder BuildAvaloniaApp(bool disableDirectComposition)
+    {
+        var win32Options = disableDirectComposition
+            ? new Win32PlatformOptions
             {
-                // Keep Avalonia's shell compositor separate from CEF's Chromium compositor.
+                // Compatibility fallback when user explicitly disables DirectComposition.
                 RenderingMode = [Win32RenderingMode.Software],
                 CompositionMode = [Win32CompositionMode.RedirectionSurface]
-            })
+            }
+            : new Win32PlatformOptions
+            {
+                // Use lightweight DirectComposition directly (without WinUIComposition WinRT layer)
+                // to avoid extra compositor contention with CEF's DirectComposition child HWND on iGPU.
+                RenderingMode = [Win32RenderingMode.AngleEgl, Win32RenderingMode.Software],
+                CompositionMode =
+                [
+                    Win32CompositionMode.DirectComposition,
+                    Win32CompositionMode.RedirectionSurface
+                ]
+            };
+
+        return AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .With(win32Options)
             .LogToTrace();
+    }
 
     internal static LaunchRequest ResolveLaunchRequest(string[]? args)
     {

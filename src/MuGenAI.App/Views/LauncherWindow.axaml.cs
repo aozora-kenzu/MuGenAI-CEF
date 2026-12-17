@@ -229,7 +229,7 @@ public sealed partial class LauncherWindow : Window
         if (!confirmed)
             return;
 
-        _coordinator.DeleteProfile(profile.Id);
+        await _coordinator.DeleteProfileAsync(profile.Id);
     }
 
     private void OnDownloadsClick(object? sender, RoutedEventArgs e)

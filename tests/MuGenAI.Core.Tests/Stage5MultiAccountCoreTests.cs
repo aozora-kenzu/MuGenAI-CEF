@@ -203,6 +203,91 @@ public sealed class Stage5MultiAccountCoreTests : IDisposable
         Assert.Equal(LaunchRequestKind.Default, LaunchArgumentParser.ParseIpcCommand("PROFILE:../evil").Kind);
     }
 
+    [Fact]
+    public void ProfileStore_DeleteRemovesReadOnlyNestedFilesImmediately()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+        var store = new ProfileStore(paths);
+        store.LoadOrMigrate();
+
+        var profile = store.CreateProfile(ServiceId.Gemini, "ReadOnlyTest");
+        var dir = store.GetProfileDirectoryPath(profile);
+        var nestedDir = Path.Combine(dir, "Network", "Cache");
+        Directory.CreateDirectory(nestedDir);
+
+        var readOnlyFile = Path.Combine(nestedDir, "Cookies");
+        File.WriteAllText(readOnlyFile, "cookie-bytes");
+        File.SetAttributes(readOnlyFile, FileAttributes.ReadOnly);
+
+        var result = store.DeleteProfile(profile.Id, isCurrentlyRunning: false, deleteProfileFolder: true);
+
+        Assert.True(result.Success);
+        Assert.True(result.FolderDeleted);
+        Assert.False(result.PendingCleanupOnExit);
+        Assert.False(Directory.Exists(dir));
+        Assert.Empty(store.GetPendingDeletedFolders());
+    }
+
+    [Fact]
+    public void ProfileStore_DeleteDefersLockedFolderAndPurgesAfterUnlock()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+        var store = new ProfileStore(paths);
+        store.LoadOrMigrate();
+
+        var profile = store.CreateProfile(ServiceId.Gemini, "LockedCefProfile");
+        var dir = store.GetProfileDirectoryPath(profile);
+        var unlockedFile = Path.Combine(dir, "Preferences");
+        var lockFile = Path.Combine(dir, "LOCK");
+        File.WriteAllText(unlockedFile, "{}");
+        File.WriteAllText(lockFile, "lock");
+
+        // Hold an exclusive lock on LOCK (simulating active CEF NetworkService/BrowserContext handle).
+        using (var lockHandle = new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var result = store.DeleteProfile(profile.Id, isCurrentlyRunning: false, deleteProfileFolder: true);
+
+            Assert.True(result.Success);
+            Assert.False(result.FolderDeleted);
+            Assert.True(result.PendingCleanupOnExit);
+            Assert.Null(store.FindById(profile.Id));
+            // Unlocked sibling files should already be swept immediately.
+            Assert.False(File.Exists(unlockedFile));
+            Assert.True(Directory.Exists(dir));
+            Assert.Contains(profile.FolderName, store.GetPendingDeletedFolders());
+        }
+
+        // Simulate next startup or post-CefRuntime.Shutdown() purge after lock is released.
+        var reloadedStore = new ProfileStore(paths);
+        reloadedStore.LoadOrMigrate();
+        var purged = reloadedStore.PurgePendingDeletedFolders();
+
+        Assert.Contains(profile.FolderName, purged);
+        Assert.False(Directory.Exists(dir));
+        Assert.Empty(reloadedStore.GetPendingDeletedFolders());
+    }
+
+    [Fact]
+    public void PortablePaths_EnsureDirectories_DoesNotRecreateDeletedDefaultFoldersAfterMigration()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+        var store = new ProfileStore(paths);
+        store.LoadOrMigrate();
+
+        // Delete default Gemini profile (and its folder).
+        var deleted = store.DeleteProfile(ProfileStore.DefaultGeminiProfileId, isCurrentlyRunning: false, deleteProfileFolder: true);
+        Assert.True(deleted.Success);
+        Assert.True(deleted.FolderDeleted);
+        Assert.False(Directory.Exists(paths.GeminiProfileDirectory));
+
+        // Subsequent app startup calling EnsureDirectories() must NOT recreate data/profiles/gemini.
+        paths.EnsureDirectories();
+        Assert.False(Directory.Exists(paths.GeminiProfileDirectory));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

@@ -6,7 +6,7 @@
         x:DataType="vm:MainViewModel"
         Title="About MuGenAI-CEF"
         Icon="avares://MuGenAI-CEF/Assets/appicon.png"
-        Width="560"
+        Width="600"
         SizeToContent="Height"
         CanResize="False"
         ShowInTaskbar="False"
@@ -70,13 +70,23 @@
             </StackPanel>
           </Grid>
 
-          <WrapPanel Orientation="Horizontal" ItemSpacing="14" LineSpacing="4">
-            <CheckBox Content="Check updates on startup" IsChecked="{Binding CheckUpdatesOnStartup}" />
-            <CheckBox Content="Close button minimizes to tray" IsChecked="{Binding CloseToTray}" />
-            <CheckBox Content="Open last workspace on startup" IsChecked="{Binding OpenLastWorkspaceOnStartup}" />
-            <CheckBox Content="Background / tray sound alerts" IsChecked="{Binding EnableSoundNotifications}" />
-            <CheckBox Content="Windows toast notifications" IsChecked="{Binding EnableToastNotifications}" />
-          </WrapPanel>
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+            <CheckBox Grid.Row="0" Grid.Column="0" IsChecked="{Binding CheckUpdatesOnStartup}">
+              <TextBlock Text="Check updates on startup" TextWrapping="Wrap" />
+            </CheckBox>
+            <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding CloseToTray}">
+              <TextBlock Text="Close button minimizes to tray" TextWrapping="Wrap" />
+            </CheckBox>
+            <CheckBox Grid.Row="1" Grid.Column="0" IsChecked="{Binding OpenLastWorkspaceOnStartup}">
+              <TextBlock Text="Open last workspace on startup" TextWrapping="Wrap" />
+            </CheckBox>
+            <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding EnableSoundNotifications}">
+              <TextBlock Text="Background / tray sound alerts" TextWrapping="Wrap" />
+            </CheckBox>
+            <CheckBox Grid.Row="2" Grid.Column="0" IsChecked="{Binding EnableToastNotifications}">
+              <TextBlock Text="Windows toast notifications" TextWrapping="Wrap" />
+            </CheckBox>
+          </Grid>
         </StackPanel>
       </Border>
 
@@ -100,27 +110,32 @@
 
           <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
             <CheckBox Grid.Row="0" Grid.Column="0"
-                      Content="Disable GPU VSync (fix 30fps lock)"
                       IsChecked="{Binding DisableGpuVsync}"
-                      ToolTip.Tip="Adds --disable-gpu-vsync to prevent 60Hz -> 30fps half-rate VSync lock on embedded CEF (restart required)." />
+                      ToolTip.Tip="Adds --disable-gpu-vsync to prevent 60Hz -> 30fps half-rate VSync lock on embedded CEF (restart required). Leave unchecked on 60Hz displays if DirectComposition is active.">
+              <TextBlock Text="Disable GPU VSync (fix 30fps lock)" TextWrapping="Wrap" />
+            </CheckBox>
             <CheckBox Grid.Row="0" Grid.Column="1"
-                      Content="GPU raster &amp; zero-copy"
                       IsChecked="{Binding EnableGpuRasterZeroCopy}"
-                      ToolTip.Tip="Adds --enable-gpu-rasterization --enable-zero-copy for faster GPU texture transfers (restart required)." />
+                      ToolTip.Tip="Adds --enable-gpu-rasterization --enable-zero-copy for faster GPU texture transfers (restart required).">
+              <TextBlock Text="GPU raster &amp; zero-copy" TextWrapping="Wrap" />
+            </CheckBox>
 
             <CheckBox Grid.Row="1" Grid.Column="0"
-                      Content="Disable DirectComposition"
                       IsChecked="{Binding DisableDirectComposition}"
-                      ToolTip.Tip="Adds --disable-direct-composition as a compatibility fallback if DWM composition stutters on iGPU (restart required)." />
+                      ToolTip.Tip="Adds --disable-direct-composition and switches the shell to software RedirectionSurface fallback if DWM composition stutters on iGPU (restart required).">
+              <TextBlock Text="Disable DirectComposition" TextWrapping="Wrap" />
+            </CheckBox>
             <CheckBox Grid.Row="1" Grid.Column="1"
-                      Content="Reduced motion (instant)"
                       IsChecked="{Binding ReducedMotion}"
-                      ToolTip.Tip="Injects reduced-motion CSS overrides to lighten Thinking/streaming animations immediately." />
+                      ToolTip.Tip="Injects reduced-motion CSS overrides to lighten Thinking/streaming animations immediately.">
+              <TextBlock Text="Reduced motion (instant)" TextWrapping="Wrap" />
+            </CheckBox>
 
             <CheckBox Grid.Row="2" Grid.Column="0"
-                      Content="Throttle hidden tab (instant)"
                       IsChecked="{Binding SleepInactiveTab}"
-                      ToolTip.Tip="Marks the hidden Muse or Gemini tab inactive via CEF WasHidden to reduce background CPU usage (non-Split mode)." />
+                      ToolTip.Tip="Marks the hidden Muse or Gemini tab inactive via CEF WasHidden to reduce background CPU usage (non-Split mode).">
+              <TextBlock Text="Throttle hidden tab (instant)" TextWrapping="Wrap" />
+            </CheckBox>
             <TextBlock Grid.Row="2" Grid.Column="1"
                        IsVisible="{Binding RequiresPerformanceRestart}"
                        Text="Restart required for flag changes."
