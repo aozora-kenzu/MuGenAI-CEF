@@ -14,9 +14,9 @@
     <RootNamespace>MuGenAI.App</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
     <CefRuntimeVersion>158.0.7</CefRuntimeVersion>
     <IncludeCefRuntimeOnPublish Condition="'$(IncludeCefRuntimeOnPublish)' == ''">false</IncludeCefRuntimeOnPublish>
     <Authors>Aozora Kenzu</Authors>
@@ -26,7 +26,7 @@
     <PackageProjectUrl>https://github.com/aozora-kenzu/MuGenAI-CEF</PackageProjectUrl>
     <RepositoryUrl>https://github.com/aozora-kenzu/MuGenAI-CEF</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <Description>Portable single-file Windows desktop client hosting Muse and Gemini with on-demand CEF runtime in data/cef/ and Zed-style GitHub Dark UI.</Description>
+    <Description>Portable single-file Windows multi-account Launcher and desktop client for Muse &amp; Gemini with isolated CEF workspaces, on-demand data/cef/ runtime, and Zed-style GitHub Dark UI.</Description>
   </PropertyGroup>
 
   <ItemGroup>

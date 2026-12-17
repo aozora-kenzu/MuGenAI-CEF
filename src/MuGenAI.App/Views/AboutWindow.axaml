@@ -73,6 +73,7 @@
           <WrapPanel Orientation="Horizontal" ItemSpacing="14" LineSpacing="4">
             <CheckBox Content="Check updates on startup" IsChecked="{Binding CheckUpdatesOnStartup}" />
             <CheckBox Content="Close button minimizes to tray" IsChecked="{Binding CloseToTray}" />
+            <CheckBox Content="Open last workspace on startup" IsChecked="{Binding OpenLastWorkspaceOnStartup}" />
             <CheckBox Content="Background / tray sound alerts" IsChecked="{Binding EnableSoundNotifications}" />
             <CheckBox Content="Windows toast notifications" IsChecked="{Binding EnableToastNotifications}" />
           </WrapPanel>

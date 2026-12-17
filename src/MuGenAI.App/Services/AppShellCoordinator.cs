@@ -1,0 +1,669 @@
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
+using MuGenAI.App.Browser;
+using MuGenAI.App.ViewModels;
+using MuGenAI.App.Views;
+using MuGenAI.Core.Models;
+using MuGenAI.Core.Paths;
+using MuGenAI.Core.Services;
+
+namespace MuGenAI.App.Services;
+
+// Central coordinator for MuGenAI-CEF v2.0.0 multi-account Launcher + Multi-Window CEF lifecycle.
+// Owns the single shared CefRuntimeBootstrap, ProfileStore, LauncherWindow, and all open WorkspaceWindows.
+public sealed class AppShellCoordinator
+{
+    private readonly IClassicDesktopStyleApplicationLifetime _desktop;
+    private readonly PortablePaths _paths;
+    private readonly SettingsStore _settingsStore;
+    private readonly ProfileStore _profileStore;
+    private readonly AppSettings _settings;
+    private readonly LogHub _logHub;
+    private readonly MainViewModel _shellVm;
+    private readonly LauncherViewModel _launcherVm;
+    private readonly WindowStateService _windowStateService;
+    private readonly TrayIconService _trayService;
+    private readonly SoundNotificationService _soundService;
+    private readonly WindowsToastService _toastService;
+    private readonly UpdateCoordinator _updateCoordinator;
+    private readonly LauncherWindow _launcherWindow;
+    private readonly List<WorkspaceWindow> _workspaces = [];
+
+    private GlobalHotkeyService? _hotkeyService;
+    private bool _startupApplied;
+    private bool _isShuttingDown;
+    private bool _disposed;
+
+    public AppShellCoordinator(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        PortablePaths paths,
+        SettingsStore settingsStore,
+        ProfileStore profileStore,
+        AppSettings settings,
+        LogHub logHub)
+    {
+        _desktop = desktop;
+        _paths = paths;
+        _settingsStore = settingsStore;
+        _profileStore = profileStore;
+        _settings = settings;
+        _logHub = logHub;
+
+        _profileStore.LoadOrMigrate(_settings);
+
+        _shellVm = new MainViewModel(_paths, _settingsStore, _settings, _logHub);
+        _launcherVm = new LauncherViewModel(_shellVm);
+        _windowStateService = new WindowStateService(_settingsStore, _logHub);
+        _trayService = new TrayIconService(_logHub);
+        _soundService = new SoundNotificationService(_logHub);
+        _toastService = new WindowsToastService(_paths, _logHub);
+        _updateCoordinator = new UpdateCoordinator(_shellVm, new UpdateService(), RequestExit);
+
+        _shellVm.ReducedMotionChangedHandler = enabled =>
+        {
+            foreach (var ws in _workspaces.ToArray())
+                ws.ApplyReducedMotion(enabled);
+        };
+        _shellVm.SleepInactiveTabChangedHandler = enabled =>
+        {
+            foreach (var ws in _workspaces.ToArray())
+                ws.SetSleepWhenHidden(enabled);
+        };
+        _shellVm.RestartAppHandler = RestartApplication;
+
+        _launcherWindow = new LauncherWindow(_launcherVm, this);
+        RefreshLauncherProfiles();
+    }
+
+    public bool IsShuttingDown => _isShuttingDown;
+    public LauncherWindow LauncherWindow => _launcherWindow;
+
+    public void Start(LaunchRequest initialRequest)
+    {
+        _desktop.MainWindow = _launcherWindow;
+        _desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        var initialProfiles = _profileStore.GetAll();
+        var initialRunning = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        _trayService.Register(
+            onToggleVisibility: () => Dispatcher.UIThread.Post(ToggleGlobalVisibility),
+            onShowLauncher: ShowLauncher,
+            onOpenProfile: profileId => Dispatcher.UIThread.Post(() => _ = LaunchProfileAsync(profileId)),
+            onExit: RequestExit,
+            initialProfiles: initialProfiles,
+            runningProfileIds: initialRunning);
+
+        _toastService.Register(target => Dispatcher.UIThread.Post(() =>
+        {
+            if (!string.IsNullOrWhiteSpace(target.ProfileId))
+                _ = LaunchProfileAsync(target.ProfileId);
+            else if (target.FallbackService.HasValue)
+                _ = FocusOrLaunchServiceAsync(target.FallbackService.Value);
+            else
+                ShowLauncher();
+        }));
+
+        Program.SingleInstance?.StartListening(request => Dispatcher.UIThread.Post(() =>
+            _ = HandleIpcLaunchRequestAsync(request)));
+
+        _launcherWindow.Opened += async (_, _) =>
+        {
+            if (_startupApplied)
+                return;
+
+            _startupApplied = true;
+
+            if (_settings.EnableGlobalHotkey)
+            {
+                _hotkeyService = new GlobalHotkeyService(
+                    _launcherWindow,
+                    () => Dispatcher.UIThread.Post(ToggleGlobalVisibility),
+                    _logHub);
+                _hotkeyService.Register(_settings.GlobalHotkeyGesture);
+            }
+
+            _updateCoordinator.ScheduleStartupCheckIfEnabled();
+
+            var cefReady = TryInitializeCefRuntime();
+            if (cefReady)
+                await HandleInitialLaunchRequestAsync(initialRequest);
+
+            if (_settings.StartMinimized && _trayService.IsRegistered)
+                _launcherWindow.Hide();
+        };
+    }
+
+    public bool ShouldHideLauncherOnClose() =>
+        _workspaces.Count > 0 || (_settings.CloseToTray && _trayService.IsRegistered);
+
+    public bool TryInitializeCefRuntime()
+    {
+        var validation = CefRuntimeFileValidator.ValidateDirectory(_paths.CefDirectory, requireVersionMatch: true);
+        if (!validation.IsValid)
+        {
+            var msg = validation.BuildErrorMessage(_paths.CefDirectory);
+            _shellVm.CefMissingMessage = msg;
+            _shellVm.IsCefMissing = true;
+            _launcherVm.NotifyCefAvailabilityChanged();
+            _logHub.Warn(msg);
+            _shellVm.ShowToast("CEF runtime required in data\\cef\\ — click Download CEF Runtime to install.", ToastLevel.Warning, 6000);
+            return false;
+        }
+
+        try
+        {
+            if (!CefRuntimeBootstrap.IsInitialized)
+                CefRuntimeBootstrap.Initialize(_paths, _settings);
+
+            _shellVm.IsCefMissing = false;
+            _launcherVm.NotifyCefAvailabilityChanged();
+            _logHub.Info($"CEF runtime v{CefRuntimeFileValidator.ExpectedRuntimeVersion} initialized from data\\cef\\.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            var msg = $"CEF runtime failed to initialize: {ex.Message} " +
+                      "Click Download CEF Runtime to repair data\\cef\\ automatically, or use Manual Download and click Retry.";
+            _shellVm.CefMissingMessage = msg;
+            _shellVm.IsCefMissing = true;
+            _launcherVm.NotifyCefAvailabilityChanged();
+            _logHub.Error(msg);
+            return false;
+        }
+    }
+
+    public AccountProfile? FindProfile(string profileId) => _profileStore.FindById(profileId);
+
+    public bool IsProfileRunning(string profileId) =>
+        _workspaces.Any(w => w.ContainsProfile(profileId));
+
+    public void CreateProfile(ServiceId serviceId, string name, string accentColor)
+    {
+        try
+        {
+            var created = _profileStore.CreateProfile(serviceId, name, accentColor);
+            RefreshLauncherProfiles();
+            _logHub.Info($"Created account profile '{created.DisplayTitle}' (data\\profiles\\{created.FolderName}).");
+            _shellVm.ShowToast($"Added {created.DisplayTitle}.", ToastLevel.Success);
+        }
+        catch (Exception ex)
+        {
+            _logHub.Error($"Failed to create profile: {ex.Message}");
+            _shellVm.ShowToast($"Could not create profile: {ex.Message}", ToastLevel.Error);
+        }
+    }
+
+    public void RenameProfile(string profileId, string newName, string newAccentColor)
+    {
+        try
+        {
+            var updated = _profileStore.RenameProfile(profileId, newName, newAccentColor);
+            foreach (var ws in _workspaces)
+                ws.RefreshProfileMetadata(updated);
+
+            RefreshLauncherProfiles();
+            _logHub.Info($"Updated account profile '{updated.DisplayTitle}'.");
+            _shellVm.ShowToast($"Saved changes to {updated.DisplayTitle}.", ToastLevel.Success);
+        }
+        catch (Exception ex)
+        {
+            _logHub.Error($"Failed to update profile: {ex.Message}");
+            _shellVm.ShowToast($"Could not update profile: {ex.Message}", ToastLevel.Error);
+        }
+    }
+
+    public async Task ClearProfileSessionAsync(string profileId)
+    {
+        var profile = _profileStore.FindById(profileId);
+        if (profile is null)
+            return;
+
+        var runningWorkspace = _workspaces.FirstOrDefault(w => w.ContainsProfile(profileId));
+        if (runningWorkspace is not null)
+        {
+            var cleared = await runningWorkspace.ClearProfileSessionAsync(profileId);
+            _shellVm.ShowToast(
+                cleared ? $"{profile.DisplayTitle} session cleared." : $"Could not clear {profile.DisplayTitle} session.",
+                cleared ? ToastLevel.Success : ToastLevel.Warning);
+            return;
+        }
+
+        // Profile is idle: remove and recreate its local browser profile folder cleanly.
+        try
+        {
+            var dir = _profileStore.GetProfileDirectoryPath(profile);
+            await Task.Run(() =>
+            {
+                if (Directory.Exists(dir))
+                    Directory.Delete(dir, recursive: true);
+                Directory.CreateDirectory(dir);
+            });
+            _logHub.Info($"Cleared idle profile folder for '{profile.DisplayTitle}'.");
+            _shellVm.ShowToast($"{profile.DisplayTitle} session cleared.", ToastLevel.Success);
+        }
+        catch (Exception ex)
+        {
+            _logHub.Error($"Failed to clear session for '{profile.DisplayTitle}': {ex.Message}");
+            _shellVm.ShowToast($"Could not clear session: {ex.Message}", ToastLevel.Error);
+        }
+    }
+
+    public void DeleteProfile(string profileId)
+    {
+        var profile = _profileStore.FindById(profileId);
+        if (profile is null)
+            return;
+
+        var result = _profileStore.DeleteProfile(profileId, isCurrentlyRunning: IsProfileRunning(profileId), deleteProfileFolder: true);
+        if (!result.Success)
+        {
+            _shellVm.ShowToast(result.ErrorMessage ?? "Could not delete profile.", ToastLevel.Warning);
+            return;
+        }
+
+        RefreshLauncherProfiles();
+        _logHub.Info($"Deleted account profile '{profile.DisplayTitle}' (folderRemoved={result.FolderDeleted}).");
+        _shellVm.ShowToast($"Deleted {profile.DisplayTitle}.", ToastLevel.Success);
+    }
+
+    public Task<bool> LaunchProfileAsync(string profileId)
+    {
+        if (!EnsureCefReadyForLaunch())
+            return Task.FromResult(false);
+
+        var profile = _profileStore.FindById(profileId);
+        if (profile is null)
+        {
+            _shellVm.ShowToast("Selected account profile was not found.", ToastLevel.Warning);
+            return Task.FromResult(false);
+        }
+
+        var existing = _workspaces.FirstOrDefault(w => w.ContainsProfile(profile.Id));
+        if (existing is not null)
+        {
+            existing.FocusAndSelectProfile(profile.Id);
+            _logHub.Info($"Focused existing window for '{profile.DisplayTitle}'.");
+            return Task.FromResult(true);
+        }
+
+        OpenWorkspaceWindow(profile, secondary: null);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> LaunchSplitAsync(string leftProfileId, string rightProfileId)
+    {
+        if (!EnsureCefReadyForLaunch())
+            return Task.FromResult(false);
+
+        if (leftProfileId.Equals(rightProfileId, StringComparison.OrdinalIgnoreCase))
+        {
+            _shellVm.ShowToast("Select two different accounts to launch Split Workspace.", ToastLevel.Warning);
+            return Task.FromResult(false);
+        }
+
+        var left = _profileStore.FindById(leftProfileId);
+        var right = _profileStore.FindById(rightProfileId);
+        if (left is null || right is null)
+        {
+            _shellVm.ShowToast("One of the selected Split accounts was not found.", ToastLevel.Warning);
+            return Task.FromResult(false);
+        }
+
+        var exactMatch = _workspaces.FirstOrDefault(w => w.MatchesExactPair(left.Id, right.Id));
+        if (exactMatch is not null)
+        {
+            exactMatch.FocusAndSelectProfile(left.Id);
+            return Task.FromResult(true);
+        }
+
+        if (IsProfileRunning(left.Id))
+        {
+            _shellVm.ShowToast($"'{left.DisplayTitle}' is already open in another window. Close it first to open in Split View.", ToastLevel.Warning, 4500);
+            return Task.FromResult(false);
+        }
+
+        if (IsProfileRunning(right.Id))
+        {
+            _shellVm.ShowToast($"'{right.DisplayTitle}' is already open in another window. Close it first to open in Split View.", ToastLevel.Warning, 4500);
+            return Task.FromResult(false);
+        }
+
+        OpenWorkspaceWindow(left, right);
+        return Task.FromResult(true);
+    }
+
+    public void ShowLauncher()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_isShuttingDown)
+                return;
+
+            RefreshLauncherProfiles();
+            _launcherWindow.Show();
+            if (_launcherWindow.WindowState == WindowState.Minimized)
+                _launcherWindow.WindowState = WindowState.Normal;
+            _launcherWindow.Activate();
+        });
+    }
+
+    public async void OpenAbout(Window owner)
+    {
+        var about = new AboutWindow(_shellVm);
+        await about.ShowDialog(owner);
+    }
+
+    public void RequestExit()
+    {
+        Dispatcher.UIThread.Post(() => _ = ExitApplicationAsync());
+    }
+
+    private void OpenWorkspaceWindow(AccountProfile primary, AccountProfile? secondary)
+    {
+        var restoreSavedBounds = _workspaces.Count == 0;
+        var workspace = new WorkspaceWindow(
+            _shellVm,
+            _profileStore,
+            _windowStateService,
+            primary,
+            secondary,
+            openLauncherAction: ShowLauncher,
+            openAboutAction: OpenAbout,
+            exitAllAction: RequestExit,
+            notificationCallback: OnWorkspaceNotificationRequested,
+            restoreSavedBounds: restoreSavedBounds);
+
+        workspace.Closed += (_, _) =>
+        {
+            _workspaces.Remove(workspace);
+            RefreshLauncherProfiles();
+
+            if (!_isShuttingDown && _workspaces.Count == 0 && !_launcherWindow.IsVisible)
+            {
+                if (!(_settings.CloseToTray && _trayService.IsRegistered))
+                    ShowLauncher();
+            }
+        };
+
+        _workspaces.Add(workspace);
+
+        _profileStore.MarkUsed(primary.Id);
+        if (secondary is not null)
+            _profileStore.MarkUsed(secondary.Id);
+
+        _settings.LastWorkspace = new LastWorkspaceState
+        {
+            IsSplit = secondary is not null,
+            PrimaryProfileId = primary.Id,
+            SecondaryProfileId = secondary?.Id
+        };
+        _shellVm.SaveSettings();
+
+        RefreshLauncherProfiles();
+        workspace.Show();
+        workspace.Activate();
+
+        var desc = secondary is not null
+            ? $"{primary.DisplayTitle} + {secondary.DisplayTitle} (Split)"
+            : primary.DisplayTitle;
+        _logHub.Info($"Launched workspace: {desc}.");
+    }
+
+    private bool EnsureCefReadyForLaunch()
+    {
+        if (CefRuntimeBootstrap.IsInitialized)
+            return true;
+
+        return TryInitializeCefRuntime();
+    }
+
+    private async Task HandleInitialLaunchRequestAsync(LaunchRequest request)
+    {
+        switch (request.Kind)
+        {
+            case LaunchRequestKind.Launcher:
+                return;
+
+            case LaunchRequestKind.SingleProfile when !string.IsNullOrWhiteSpace(request.PrimaryProfileId):
+                if (await LaunchProfileAsync(request.PrimaryProfileId))
+                    _launcherWindow.Hide();
+                return;
+
+            case LaunchRequestKind.SplitProfiles when !string.IsNullOrWhiteSpace(request.PrimaryProfileId) &&
+                                                      !string.IsNullOrWhiteSpace(request.SecondaryProfileId):
+                if (await LaunchSplitAsync(request.PrimaryProfileId, request.SecondaryProfileId))
+                    _launcherWindow.Hide();
+                return;
+
+            case LaunchRequestKind.Default when _settings.OpenLastWorkspaceOnStartup:
+                var last = _settings.LastWorkspace;
+                var opened = false;
+                if (last.IsSplit &&
+                    !string.IsNullOrWhiteSpace(last.PrimaryProfileId) &&
+                    !string.IsNullOrWhiteSpace(last.SecondaryProfileId))
+                {
+                    opened = await LaunchSplitAsync(last.PrimaryProfileId, last.SecondaryProfileId);
+                }
+                else if (!string.IsNullOrWhiteSpace(last.PrimaryProfileId))
+                {
+                    opened = await LaunchProfileAsync(last.PrimaryProfileId);
+                }
+
+                if (opened)
+                    _launcherWindow.Hide();
+                return;
+        }
+    }
+
+    private async Task HandleIpcLaunchRequestAsync(LaunchRequest request)
+    {
+        if (_isShuttingDown)
+            return;
+
+        switch (request.Kind)
+        {
+            case LaunchRequestKind.SingleProfile when !string.IsNullOrWhiteSpace(request.PrimaryProfileId):
+                await LaunchProfileAsync(request.PrimaryProfileId);
+                return;
+
+            case LaunchRequestKind.SplitProfiles when !string.IsNullOrWhiteSpace(request.PrimaryProfileId) &&
+                                                      !string.IsNullOrWhiteSpace(request.SecondaryProfileId):
+                await LaunchSplitAsync(request.PrimaryProfileId, request.SecondaryProfileId);
+                return;
+
+            case LaunchRequestKind.Launcher:
+                ShowLauncher();
+                return;
+
+            default:
+                ShowLauncher();
+                _shellVm.ShowToast("MuGenAI-CEF is already running — opened Launcher.", ToastLevel.Info);
+                _logHub.Info("Second instance launch detected; focused Launcher.");
+                return;
+        }
+    }
+
+    private async Task LaunchDefaultProfileForServiceAsync(ServiceId serviceId)
+    {
+        var profiles = _profileStore.GetByService(serviceId);
+        var target = profiles.FirstOrDefault(p => p.IsDefault) ?? profiles.FirstOrDefault();
+        if (target is null)
+        {
+            ShowLauncher();
+            return;
+        }
+
+        await LaunchProfileAsync(target.Id);
+    }
+
+    private async Task FocusOrLaunchServiceAsync(ServiceId serviceId)
+    {
+        var running = _workspaces.FirstOrDefault(w =>
+            w.ProfileIds.Any(id => _profileStore.FindById(id)?.ServiceId == serviceId));
+        if (running is not null)
+        {
+            var matchingId = running.ProfileIds.FirstOrDefault(id => _profileStore.FindById(id)?.ServiceId == serviceId);
+            running.FocusAndSelectProfile(matchingId);
+            return;
+        }
+
+        await LaunchDefaultProfileForServiceAsync(serviceId);
+    }
+
+    private void OnWorkspaceNotificationRequested(
+        WorkspaceWindow sourceWindow,
+        AccountProfile profile,
+        NotificationSoundKind kind,
+        string reason)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_isShuttingDown)
+                return;
+
+            _soundService.NotifyIfBackground(
+                sourceWindow,
+                _shellVm.EnableSoundNotifications,
+                kind,
+                $"[{profile.DisplayTitle}] {reason}",
+                OwnsAnyProcessId);
+
+            _toastService.NotifyIfBackground(
+                sourceWindow,
+                _shellVm.EnableToastNotifications,
+                profile,
+                kind,
+                reason,
+                OwnsAnyProcessId);
+        });
+    }
+
+    private bool OwnsAnyProcessId(uint pid) =>
+        pid == (uint)Environment.ProcessId || _workspaces.Any(w => w.OwnsProcessId(pid));
+
+    private void ToggleGlobalVisibility()
+    {
+        var anyVisible = _launcherWindow.IsVisible && _launcherWindow.WindowState != WindowState.Minimized
+                         || _workspaces.Any(w => w.IsVisible && w.WindowState != WindowState.Minimized);
+
+        if (anyVisible)
+        {
+            if (_launcherWindow.IsVisible)
+                _launcherWindow.Hide();
+            foreach (var ws in _workspaces)
+                ws.Hide();
+        }
+        else if (_workspaces.Count > 0)
+        {
+            foreach (var ws in _workspaces)
+                ws.FocusAndSelectProfile();
+        }
+        else
+        {
+            ShowLauncher();
+        }
+    }
+
+    private void RefreshLauncherProfiles()
+    {
+        var profiles = _profileStore.GetAll();
+        var running = new HashSet<string>(
+            _workspaces.SelectMany(w => w.ProfileIds),
+            StringComparer.OrdinalIgnoreCase);
+
+        _launcherVm.Reload(profiles, running);
+        _trayService.UpdateProfiles(profiles, running);
+    }
+
+    private void RestartApplication()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exePath) ||
+                !exePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                Path.GetFileName(exePath).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                _shellVm.ShowToast("Please restart MuGenAI-CEF manually to apply CEF performance settings.", ToastLevel.Info);
+                return;
+            }
+
+            try
+            {
+                _shellVm.SaveSettings();
+                Program.SingleInstance?.ReleaseForRestart();
+
+                Process.Start(new ProcessStartInfo(exePath)
+                {
+                    WorkingDirectory = _paths.BaseDirectory,
+                    UseShellExecute = true
+                });
+
+                _logHub.Info("Restarting MuGenAI-CEF to apply CEF performance settings...");
+                RequestExit();
+            }
+            catch (Exception ex)
+            {
+                _logHub.Error($"Failed to restart MuGenAI-CEF: {ex.Message}");
+                _shellVm.ShowToast($"Could not restart automatically: {ex.Message}", ToastLevel.Error);
+            }
+        });
+    }
+
+    private async Task ExitApplicationAsync()
+    {
+        if (_isShuttingDown)
+            return;
+
+        _isShuttingDown = true;
+        _logHub.Info("Exiting MuGenAI-CEF...");
+
+        try
+        {
+            var workspacesSnapshot = _workspaces.ToArray();
+            if (CefRuntimeBootstrap.IsInitialized && workspacesSnapshot.Length > 0)
+            {
+                await Task.WhenAll(workspacesSnapshot.Select(w => w.CloseBrowsersForShutdownAsync(TimeSpan.FromSeconds(5))));
+            }
+
+            foreach (var ws in workspacesSnapshot)
+            {
+                try
+                {
+                    ws.Close();
+                }
+                catch
+                {
+                    // Ignore individual window close errors during exit.
+                }
+            }
+
+            _workspaces.Clear();
+            _launcherWindow.Close();
+        }
+        finally
+        {
+            DisposeServices();
+            CefRuntimeBootstrap.Shutdown();
+            _desktop.Shutdown();
+        }
+    }
+
+    private void DisposeServices()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _hotkeyService?.Dispose();
+        _hotkeyService = null;
+        _trayService.Dispose();
+        _toastService.Dispose();
+        _soundService.Dispose();
+        _updateCoordinator.Dispose();
+        _shellVm.Dispose();
+    }
+}

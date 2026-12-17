@@ -1,17 +1,15 @@
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
-using MuGenAI.Core.Models;
+using MuGenAI.Core.Services;
 
 namespace MuGenAI.App.Services;
 
-// Menjamin hanya satu instance MuGenAI per direktori portabel menggunakan Named Mutex + Named Pipe IPC.
-// Jika instance kedua dibuka, sinyal "SHOW" (atau "SHOW:<ServiceId>") dikirim ke instance aktif lalu instance kedua keluar bersih.
+// Ensures a single MuGenAI-CEF instance per portable directory using a Named Mutex + Named Pipe IPC.
+// Second-instance launches (CLI --profile/--split/--launcher or Windows toast clicks) forward a LaunchRequest
+// to the running instance and exit cleanly.
 public sealed class SingleInstanceService : IDisposable
 {
-    private const string ShowSignal = "SHOW";
-    private const string ShowServicePrefix = "SHOW:";
-
     private readonly string _pipeName;
     private readonly Mutex _mutex;
     private bool _mutexOwned;
@@ -38,7 +36,7 @@ public sealed class SingleInstanceService : IDisposable
         bool acquired;
         try
         {
-            // Tunggu singkat agar alur Update & Restart dapat mengambil alih lock dengan mulus.
+            // Short wait so Update & Restart handoff can acquire the mutex smoothly.
             acquired = mutex.WaitOne(TimeSpan.FromSeconds(2));
         }
         catch (AbandonedMutexException)
@@ -49,14 +47,14 @@ public sealed class SingleInstanceService : IDisposable
         return new SingleInstanceService(pipeName, mutex, acquired);
     }
 
-    public bool SignalPrimaryInstance(ServiceId? targetService = null)
+    public bool SignalPrimaryInstance(LaunchRequest request)
     {
         try
         {
             using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.Out);
             client.Connect(timeout: 1500);
             using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: false);
-            var payload = targetService.HasValue ? $"{ShowServicePrefix}{targetService.Value}" : ShowSignal;
+            var payload = LaunchArgumentParser.SerializeIpcCommand(request);
             writer.WriteLine(payload);
             writer.Flush();
             return true;
@@ -67,7 +65,7 @@ public sealed class SingleInstanceService : IDisposable
         }
     }
 
-    public void StartListening(Action<ServiceId?> onShowRequested)
+    public void StartListening(Action<LaunchRequest> onLaunchRequested)
     {
         if (!IsPrimaryInstance || _disposed || _listenerCts is not null)
             return;
@@ -94,16 +92,8 @@ public sealed class SingleInstanceService : IDisposable
                     if (string.IsNullOrEmpty(raw))
                         continue;
 
-                    if (raw.Equals(ShowSignal, StringComparison.OrdinalIgnoreCase))
-                    {
-                        onShowRequested(null);
-                    }
-                    else if (raw.StartsWith(ShowServicePrefix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var svcText = raw[ShowServicePrefix.Length..].Trim();
-                        ServiceId? parsed = Enum.TryParse<ServiceId>(svcText, ignoreCase: true, out var svc) ? svc : null;
-                        onShowRequested(parsed);
-                    }
+                    var parsed = LaunchArgumentParser.ParseIpcCommand(raw);
+                    onLaunchRequested(parsed);
                 }
                 catch (OperationCanceledException)
                 {
@@ -124,7 +114,7 @@ public sealed class SingleInstanceService : IDisposable
         }, token);
     }
 
-    // Lepaskan mutex & hentikan listener sebelum proses Update & Restart meluncurkan binary baru.
+    // Release mutex & stop listener before Update & Restart spawns the new binary.
     public void ReleaseForRestart()
     {
         StopListener();
@@ -153,7 +143,7 @@ public sealed class SingleInstanceService : IDisposable
         }
         catch
         {
-            // Abaikan error cancel saat shutdown
+            // Ignore cancellation errors during shutdown.
         }
         _listenerCts.Dispose();
         _listenerCts = null;
@@ -171,7 +161,7 @@ public sealed class SingleInstanceService : IDisposable
         }
         catch
         {
-            // Abaikan jika mutex sudah tidak dimiliki thread ini
+            // Ignore if mutex is no longer owned by this thread.
         }
     }
 

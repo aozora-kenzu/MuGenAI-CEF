@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Platform;
 using CommunityToolkit.WinUI.Notifications;
@@ -7,9 +9,10 @@ using MuGenAI.Core.Services;
 
 namespace MuGenAI.App.Services;
 
-// Menampilkan Windows Toast Notification (App Notification / Notification Center) saat MuGenAI berada di background
-// atau System Tray. Klik pada toast membawa jendela MuGenAI ke depan dan mengaktifkan tab layanan terkait.
-// Bila registrasi/pengiriman toast gagal di lingkungan Windows terbatas, layanan jatuh kembali secara senyap ke suara saja.
+public sealed record ToastActivationTarget(string? ProfileId, ServiceId? FallbackService);
+
+// Displays Windows Toast Notifications when MuGenAI-CEF is in the background or system tray.
+// Clicking a toast focuses the exact account profile window (or launches it) via profileId routing.
 public sealed class WindowsToastService : IDisposable
 {
     private static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(2.5);
@@ -17,9 +20,9 @@ public sealed class WindowsToastService : IDisposable
     private readonly PortablePaths _paths;
     private readonly LogHub? _logHub;
     private readonly object _sync = new();
-    private readonly Dictionary<(ServiceId ServiceId, NotificationSoundKind Kind), DateTimeOffset> _lastShown = new();
+    private readonly Dictionary<(string ProfileKey, NotificationSoundKind Kind), DateTimeOffset> _lastShown = new();
 
-    private Action<ServiceId?>? _onActivated;
+    private Action<ToastActivationTarget>? _onActivated;
     private string? _logoFilePath;
     private bool _registered;
     private bool _available;
@@ -33,7 +36,7 @@ public sealed class WindowsToastService : IDisposable
 
     public bool IsAvailable => _available;
 
-    public void Register(Action<ServiceId?> onActivated)
+    public void Register(Action<ToastActivationTarget> onActivated)
     {
         if (_disposed || _registered)
             return;
@@ -58,21 +61,22 @@ public sealed class WindowsToastService : IDisposable
     public bool NotifyIfBackground(
         Window window,
         bool enabled,
-        ServiceId serviceId,
+        AccountProfile profile,
         NotificationSoundKind kind,
         string reason,
         Func<uint, bool>? isOwnedProcess = null)
     {
-        if (_disposed || !enabled || !_available)
+        if (_disposed || !enabled || !_available || profile is null)
             return false;
 
         if (!SoundNotificationService.IsApplicationInBackgroundOrTray(window, isOwnedProcess))
             return false;
 
+        var profileKey = profile.Id.ToLowerInvariant();
         lock (_sync)
         {
             var now = DateTimeOffset.UtcNow;
-            var key = (serviceId, kind);
+            var key = (profileKey, kind);
             if (_lastShown.TryGetValue(key, out var last) && now - last < Cooldown)
                 return false;
 
@@ -81,25 +85,27 @@ public sealed class WindowsToastService : IDisposable
 
         try
         {
-            var (title, body) = BuildToastMessage(serviceId, kind, reason);
+            var (title, body) = BuildToastMessage(profile, kind, reason);
             var builder = new ToastContentBuilder()
                 .AddArgument("action", "focus")
-                .AddArgument("service", serviceId.ToString())
+                .AddArgument("profile", profile.Id)
+                .AddArgument("service", profile.ServiceId.ToString())
                 .AddText(title)
                 .AddText(body)
-                // Audio toast disenyapkan karena MuGenAI sudah mengelola nada notifikasi sendiri via SoundNotificationService.
+                // Mute Windows default toast audio because MuGenAI-CEF plays its own WAV alert via SoundNotificationService.
                 .AddAudio(new Uri("ms-winsoundevent:Notification.Default"), silent: true);
 
             if (!string.IsNullOrWhiteSpace(_logoFilePath) && File.Exists(_logoFilePath))
                 builder.AddAppLogoOverride(new Uri(_logoFilePath), ToastGenericAppLogoCrop.Default);
 
+            var safeTag = BuildSafeToastTag(profile.Id, kind);
             builder.Show(toast =>
             {
-                toast.Tag = $"{serviceId}-{kind}";
+                toast.Tag = safeTag;
                 toast.Group = "MuGenAI-CEF";
             });
 
-            _logHub?.Info($"[Toast] Shown Windows notification for {serviceId} ({kind}): {title}");
+            _logHub?.Info($"[Toast] Shown Windows notification for {profile.DisplayTitle} ({kind}): {title}");
             return true;
         }
         catch (Exception ex)
@@ -126,7 +132,7 @@ public sealed class WindowsToastService : IDisposable
             }
             catch
             {
-                // Abaikan error saat shutdown
+                // Ignore errors during shutdown.
             }
             _registered = false;
         }
@@ -137,22 +143,37 @@ public sealed class WindowsToastService : IDisposable
         if (_disposed)
             return;
 
-        ServiceId? targetService = null;
+        string? profileId = null;
+        ServiceId? fallbackService = null;
         try
         {
             var args = ToastArguments.Parse(e.Argument);
+            if (args.TryGetValue("profile", out var rawProfile) && ProfileStore.IsSafeProfileId(rawProfile))
+                profileId = rawProfile.Trim();
+
             if (args.TryGetValue("service", out var rawService) &&
                 Enum.TryParse<ServiceId>(rawService, ignoreCase: true, out var parsed))
             {
-                targetService = parsed;
+                fallbackService = parsed;
             }
         }
         catch
         {
-            // Tetap fokuskan jendela utama meski argumen toast tidak terbaca
+            // Keep focusing even if toast arguments cannot be parsed.
         }
 
-        _onActivated?.Invoke(targetService);
+        _onActivated?.Invoke(new ToastActivationTarget(profileId, fallbackService));
+    }
+
+    // WinRT ToastNotification.Tag is limited to 64 characters.
+    private static string BuildSafeToastTag(string profileId, NotificationSoundKind kind)
+    {
+        var raw = $"{profileId}-{kind}";
+        if (raw.Length <= 60)
+            return raw;
+
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profileId)))[..12];
+        return $"p-{hash}-{kind}";
     }
 
     private string? EnsureToastLogoFile()
@@ -180,11 +201,11 @@ public sealed class WindowsToastService : IDisposable
     }
 
     private static (string Title, string Body) BuildToastMessage(
-        ServiceId serviceId,
+        AccountProfile profile,
         NotificationSoundKind kind,
         string reason)
     {
-        var name = ServiceCatalog.Get(serviceId).DisplayName;
+        var name = profile.DisplayTitle;
         var cleanReason = (reason ?? string.Empty).Trim();
 
         if (cleanReason.Equals("response_finished", StringComparison.OrdinalIgnoreCase))

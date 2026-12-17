@@ -49,6 +49,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _disableDirectComposition = settings.DisableDirectComposition;
         _reducedMotion = settings.ReducedMotion;
         _sleepInactiveTab = settings.SleepInactiveTab;
+        _openLastWorkspaceOnStartup = settings.OpenLastWorkspaceOnStartup;
 
         _startupDisableGpuVsync = settings.DisableGpuVsync;
         _startupEnableGpuRasterZeroCopy = settings.EnableGpuRasterZeroCopy;
@@ -105,6 +106,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _disableDirectComposition;
     [ObservableProperty] private bool _reducedMotion;
     [ObservableProperty] private bool _sleepInactiveTab;
+    [ObservableProperty] private bool _openLastWorkspaceOnStartup;
     [ObservableProperty] private bool _isCefMissing;
     [ObservableProperty] private string _cefMissingMessage = "CEF runtime files are required in data\\cef\\ to display Muse and Gemini.";
     [ObservableProperty] private bool _isDownloadingCefRuntime;
@@ -242,6 +244,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Settings.SleepInactiveTab = value;
         SaveSettings();
         SleepInactiveTabChangedHandler?.Invoke(value);
+    }
+
+    partial void OnOpenLastWorkspaceOnStartupChanged(bool value)
+    {
+        Settings.OpenLastWorkspaceOnStartup = value;
+        SaveSettings();
     }
 
     public void TriggerRestartApp() => RestartAppHandler?.Invoke();

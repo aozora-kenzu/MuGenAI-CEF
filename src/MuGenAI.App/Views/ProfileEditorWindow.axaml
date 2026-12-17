@@ -1,0 +1,102 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:MuGenAI.App.Controls"
+        x:Class="MuGenAI.App.Views.ProfileEditorWindow"
+        Title="Add Account Profile"
+        Icon="avares://MuGenAI-CEF/Assets/appicon.png"
+        Width="460"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        Background="Transparent">
+
+  <Border Classes="gh-card" Padding="18" Background="{StaticResource BgPanelBrush}">
+    <StackPanel Spacing="14">
+
+      <!-- Modal Header -->
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" PointerPressed="OnHeaderPointerPressed">
+        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6"
+                Background="{StaticResource AccentBlueSoftBrush}"
+                BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1">
+          <ctrl:HugeIcon Name="HeaderIcon" IconName="add-01" Width="16" Height="16"
+                         Foreground="{StaticResource AccentBlueBrush}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Name="TitleText" Text="Add Account Profile"
+                     FontSize="14" FontWeight="Bold"
+                     Foreground="{StaticResource TextPrimaryBrush}" />
+          <TextBlock Name="SubtitleText" Text="Create an isolated CEF browser session for Muse or Gemini."
+                     FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+        </StackPanel>
+
+        <Button Grid.Column="2" Classes="btn-icon" Width="28" Height="28" Padding="0"
+                Click="OnCancelClick" ToolTip.Tip="Cancel">
+          <ctrl:HugeIcon IconName="cancel-01" Width="13" Height="13" Foreground="{StaticResource TextSecondaryBrush}" />
+        </Button>
+      </Grid>
+
+      <!-- Service Selector (Add mode; disabled in Rename/Edit mode) -->
+      <StackPanel Spacing="6">
+        <TextBlock Text="Service" FontSize="11.5" FontWeight="SemiBold"
+                   Foreground="{StaticResource TextSecondaryBrush}" />
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <Button Grid.Column="0" Name="MuseServiceButton" Classes="btn" Padding="10,8"
+                  HorizontalAlignment="Stretch" Click="OnSelectMuseClick">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <ctrl:HugeIcon IconName="muse" Width="16" Height="16"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+              <TextBlock Text="Muse" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="1" Name="GeminiServiceButton" Classes="btn" Padding="10,8"
+                  HorizontalAlignment="Stretch" Click="OnSelectGeminiClick">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <ctrl:HugeIcon IconName="gemini" Width="16" Height="16" />
+              <TextBlock Text="Gemini" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </StackPanel>
+
+      <!-- Account Label Input -->
+      <StackPanel Spacing="6">
+        <TextBlock Text="Account Name" FontSize="11.5" FontWeight="SemiBold"
+                   Foreground="{StaticResource TextSecondaryBrush}" />
+        <TextBox Name="ProfileNameTextBox"
+                 Classes="gh-input"
+                 MaxLength="48"
+                 PlaceholderText="e.g. Work, Personal, Studio"
+                 KeyDown="OnNameTextBoxKeyDown" />
+        <TextBlock Name="ValidationErrorText"
+                   IsVisible="False"
+                   FontSize="11"
+                   Foreground="{StaticResource AccentRedBrush}" />
+      </StackPanel>
+
+      <!-- Accent Color Swatches -->
+      <StackPanel Spacing="6">
+        <TextBlock Text="Badge Color" FontSize="11.5" FontWeight="SemiBold"
+                   Foreground="{StaticResource TextSecondaryBrush}" />
+        <StackPanel Name="ColorSwatchPanel" Orientation="Horizontal" Spacing="8" />
+      </StackPanel>
+
+      <!-- Footer Actions -->
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+        <Button Classes="btn" Content="Cancel" MinWidth="78" Click="OnCancelClick" />
+        <Button Name="SaveButton" Classes="btn btn-primary" MinWidth="116" Click="OnSaveClick">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <ctrl:HugeIcon Name="SaveButtonIcon" IconName="checkmark-circle-02" Width="13" Height="13"
+                           Foreground="White" />
+            <TextBlock Name="SaveButtonText" Text="Create Profile" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+
+    </StackPanel>
+  </Border>
+</Window>

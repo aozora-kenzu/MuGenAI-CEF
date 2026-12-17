@@ -1,0 +1,534 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MuGenAI.App.ViewModels"
+        xmlns:ctrl="using:MuGenAI.App.Controls"
+        xmlns:svc="using:MuGenAI.Core.Services"
+        x:Class="MuGenAI.App.Views.LauncherWindow"
+        x:DataType="vm:LauncherViewModel"
+        Title="MuGenAI-CEF Launcher"
+        Icon="avares://MuGenAI-CEF/Assets/appicon.png"
+        Width="860" Height="640"
+        MinWidth="720" MinHeight="500"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{StaticResource BgMainBrush}">
+
+  <Border BorderBrush="{StaticResource BorderMainBrush}" BorderThickness="1">
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+
+      <!-- Row 0: Frameless Zed-style Launcher Header -->
+      <Border Grid.Row="0"
+              Background="{StaticResource BgPanelBrush}"
+              BorderBrush="{StaticResource BorderMutedBrush}"
+              BorderThickness="0,0,0,1"
+              PointerPressed="OnHeaderPointerPressed">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="10,6">
+
+          <!-- Launcher Brand -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+            <Image Source="avares://MuGenAI-CEF/Assets/appicon.png" Width="22" Height="22" />
+            <TextBlock Text="MuGenAI-CEF Launcher" FontSize="13.5" FontWeight="Bold"
+                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+            <Border Background="{StaticResource BgMainBrush}"
+                    BorderBrush="{StaticResource BorderMutedBrush}"
+                    BorderThickness="1" CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Shell.AppVersionDisplay}" FontSize="10.5"
+                         Foreground="{StaticResource TextMutedBrush}" />
+            </Border>
+          </StackPanel>
+
+          <!-- Header Toast Pill -->
+          <Border Grid.Column="1"
+                  IsVisible="{Binding Shell.IsToastVisible}"
+                  Background="{StaticResource BgMainBrush}"
+                  BorderBrush="{StaticResource BorderMainBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Padding="8,3"
+                  Margin="10,0"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <ctrl:HugeIcon IconName="{Binding Shell.ToastIconName}" Width="13" Height="13"
+                             Foreground="{Binding Shell.ToastAccentBrush}" />
+              <TextBlock Text="{Binding Shell.ToastText}" FontSize="11.5"
+                         Foreground="{StaticResource TextPrimaryBrush}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="340" />
+            </StackPanel>
+          </Border>
+
+          <!-- Toolbar Actions -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button Classes="btn btn-primary" Padding="10,4"
+                    IsEnabled="{Binding !Shell.IsCefMissing}"
+                    Click="OnAddProfileClick"
+                    ToolTip.Tip="Add a new Muse or Gemini account profile">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <ctrl:HugeIcon IconName="add-01" Width="13" Height="13" Foreground="White" />
+                <TextBlock Text="Add Account" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Border Width="1" Height="14" Background="{StaticResource BorderMutedBrush}" Margin="4,0" />
+
+            <Button Classes="btn-icon" Click="OnDownloadsClick" ToolTip.Tip="Downloads (open data/downloads)">
+              <ctrl:HugeIcon IconName="folder-01" Width="14" Height="14"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+            </Button>
+            <Button Name="LiveLogsToggleButton" Classes="btn-icon" Click="OnToggleLiveLogsClick"
+                    ToolTip.Tip="Toggle Live Logs (Ctrl+L)">
+              <ctrl:HugeIcon IconName="command-line" Width="14" Height="14"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+            </Button>
+            <Button Classes="btn-icon" Click="OnAboutClick" ToolTip.Tip="About &amp; Updates">
+              <ctrl:HugeIcon IconName="information-circle" Width="14" Height="14"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+            </Button>
+          </StackPanel>
+
+          <!-- Window Chrome Controls -->
+          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+            <Border Width="1" Height="14" Background="{StaticResource BorderMutedBrush}" Margin="0,0,6,0" />
+            <Button Classes="chrome" Click="OnMinimizeClick" ToolTip.Tip="Minimize">
+              <Path Data="M2,6 H12" Stroke="#8b949e" StrokeThickness="1.4" Width="14" Height="12" />
+            </Button>
+            <Button Classes="chrome close" Click="OnCloseClick" ToolTip.Tip="Close / Hide Launcher (Ctrl+Q to Exit All)">
+              <Path Data="M2,2 L12,12 M12,2 L2,12" Stroke="#8b949e" StrokeThickness="1.4" Width="14" Height="14" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Row 1: Main Launcher Content OR On-Demand CEF Runtime Setup Card -->
+      <Grid Grid.Row="1" Background="{StaticResource BgMainBrush}">
+
+        <!-- Launcher Dashboard (when CEF runtime is installed) -->
+        <Grid IsVisible="{Binding !Shell.IsCefMissing}"
+              RowDefinitions="Auto,Auto,*"
+              Margin="18,16"
+              RowSpacing="14">
+
+          <!-- Split Workspace Bar (Muse + Gemini, or any two distinct accounts) -->
+          <Border Grid.Row="0" Classes="gh-card" Padding="14,12">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Border Width="28" Height="28" CornerRadius="6"
+                          Background="{StaticResource AccentBlueSoftBrush}"
+                          BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1">
+                    <ctrl:HugeIcon IconName="layout-2-column" Width="14" Height="14"
+                                   Foreground="{StaticResource AccentBlueBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Spacing="1" VerticalAlignment="Center">
+                    <TextBlock Text="Split Workspace" FontSize="12.5" FontWeight="Bold"
+                               Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Text="Open any two accounts side by side (Muse + Gemini, or two accounts of the same service)."
+                               FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                  </StackPanel>
+                </StackPanel>
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="10">
+                <ComboBox Grid.Column="0"
+                          Classes="gh-combo"
+                          HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding AllProfiles}"
+                          SelectedItem="{Binding SelectedSplitLeft}" />
+
+                <TextBlock Grid.Column="1" Text="+" FontSize="14" FontWeight="Bold"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center" HorizontalAlignment="Center" />
+
+                <ComboBox Grid.Column="2"
+                          Classes="gh-combo"
+                          HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding AllProfiles}"
+                          SelectedItem="{Binding SelectedSplitRight}" />
+
+                <Button Grid.Column="3"
+                        Classes="btn btn-primary"
+                        Padding="12,6"
+                        IsEnabled="{Binding CanLaunchSplit}"
+                        Click="OnLaunchSplitClick"
+                        ToolTip.Tip="Launch both selected accounts side by side">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="layout-2-column" Width="13" Height="13" Foreground="White" />
+                    <TextBlock Text="Launch Split" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </Grid>
+          </Border>
+
+          <!-- Filter Tabs & Quick-Add Service Buttons -->
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button Name="FilterAllButton" Classes="tab active" Click="OnFilterAllClick">
+                <TextBlock Text="{Binding AllFilterLabel}" VerticalAlignment="Center" />
+              </Button>
+              <Button Name="FilterMuseButton" Classes="tab" Click="OnFilterMuseClick">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <ctrl:HugeIcon IconName="muse" Width="14" Height="14"
+                                 Foreground="{StaticResource AccentBlueBrush}" />
+                  <TextBlock Text="{Binding MuseFilterLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="FilterGeminiButton" Classes="tab" Click="OnFilterGeminiClick">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <ctrl:HugeIcon IconName="gemini" Width="14" Height="14" />
+                  <TextBlock Text="{Binding GeminiFilterLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="btn" Padding="9,4" Click="OnQuickAddMuseClick"
+                      ToolTip.Tip="Create a new isolated Muse account">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <ctrl:HugeIcon IconName="add-01" Width="12" Height="12"
+                                 Foreground="{StaticResource AccentBlueBrush}" />
+                  <TextBlock Text="Muse" FontSize="11.5" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="btn" Padding="9,4" Click="OnQuickAddGeminiClick"
+                      ToolTip.Tip="Create a new isolated Gemini account">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <ctrl:HugeIcon IconName="add-01" Width="12" Height="12"
+                                 Foreground="{StaticResource AccentPurpleBrush}" />
+                  <TextBlock Text="Gemini" FontSize="11.5" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+
+          <!-- Account Profile Cards List -->
+          <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8">
+              <ItemsControl ItemsSource="{Binding FilteredProfiles}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ProfileCardViewModel">
+                    <Border Classes="gh-card" Padding="12,10" Margin="0,0,0,8">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
+
+                        <!-- Accent Color Stripe -->
+                        <Border Grid.Column="0" Width="4" CornerRadius="2"
+                                Background="{Binding AccentBrush}"
+                                VerticalAlignment="Stretch" />
+
+                        <!-- Service Icon Tile -->
+                        <Border Grid.Column="1" Width="36" Height="36" CornerRadius="8"
+                                Background="{StaticResource BgMainBrush}"
+                                BorderBrush="{StaticResource BorderMutedBrush}" BorderThickness="1"
+                                VerticalAlignment="Center">
+                          <ctrl:HugeIcon IconName="{Binding ServiceIconName}" Width="18" Height="18"
+                                         Foreground="{StaticResource AccentBlueBrush}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+
+                        <!-- Account Details -->
+                        <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+
+                            <Border Background="{StaticResource BgMainBrush}"
+                                    BorderBrush="{StaticResource BorderMutedBrush}"
+                                    BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding ServiceDisplayName}" FontSize="10.5"
+                                         Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Border>
+
+                            <Border Background="{Binding StatusBackground}"
+                                    BorderBrush="{Binding StatusBorderBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="7,1" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding StatusLabel}" FontSize="10" FontWeight="SemiBold"
+                                         Foreground="{Binding StatusForeground}" />
+                            </Border>
+                          </StackPanel>
+
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="{Binding LastUsedDisplay}" FontSize="11"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                            <TextBlock Text="·" FontSize="11" Foreground="{StaticResource BorderMainBrush}" />
+                            <TextBlock Text="{Binding FolderDisplay}" FontSize="11"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                          </StackPanel>
+                        </StackPanel>
+
+                        <!-- Profile Card Action Buttons -->
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Button Classes="btn btn-primary" Padding="11,5" MinWidth="74"
+                                  Tag="{Binding Id}"
+                                  Click="OnLaunchProfileClick"
+                                  ToolTip.Tip="Open or focus this account in a workspace window">
+                            <TextBlock Text="{Binding PrimaryActionLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                          </Button>
+
+                          <Button Classes="btn-icon"
+                                  Tag="{Binding Id}"
+                                  Click="OnEditProfileClick"
+                                  ToolTip.Tip="Rename account or change badge color">
+                            <ctrl:HugeIcon IconName="pencil-edit-01" Width="14" Height="14"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                          </Button>
+
+                          <Button Classes="btn-icon danger"
+                                  Tag="{Binding Id}"
+                                  Click="OnClearProfileSessionClick"
+                                  ToolTip.Tip="Clear session (cookies, cache &amp; sign-in)">
+                            <ctrl:HugeIcon IconName="logout-01" Width="14" Height="14"
+                                           Foreground="{StaticResource AccentOrangeBrush}" />
+                          </Button>
+
+                          <Button Classes="btn-icon danger"
+                                  Tag="{Binding Id}"
+                                  IsEnabled="{Binding CanDelete}"
+                                  Click="OnDeleteProfileClick"
+                                  ToolTip.Tip="Delete account profile and its local folder (must be closed)">
+                            <ctrl:HugeIcon IconName="delete-02" Width="14" Height="14"
+                                           Foreground="{StaticResource AccentRedBrush}" />
+                          </Button>
+                        </StackPanel>
+
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Border IsVisible="{Binding HasNoFilteredProfiles}"
+                      Classes="gh-subcard" Padding="18">
+                <TextBlock Text="No accounts match this filter. Click Add Account above to create one."
+                           FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                           HorizontalAlignment="Center" />
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+        </Grid>
+
+        <!-- On-Demand CEF Runtime Setup Card (when data\cef\ is missing or mismatched) -->
+        <Border IsVisible="{Binding Shell.IsCefMissing}"
+                Classes="gh-card"
+                MaxWidth="580"
+                Padding="22"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{StaticResource BgPanelBrush}">
+          <StackPanel Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <Border Width="36" Height="36" CornerRadius="6"
+                      Background="{StaticResource AccentRedSoftBrush}"
+                      BorderBrush="{StaticResource AccentRedBrush}" BorderThickness="1">
+                <ctrl:HugeIcon IconName="alert-02" Width="18" Height="18"
+                               Foreground="{StaticResource AccentRedBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="CEF Runtime Required"
+                             FontSize="14" FontWeight="Bold"
+                             Foreground="{StaticResource TextPrimaryBrush}" />
+                  <Border Background="{StaticResource AccentBlueSoftBrush}"
+                          BorderBrush="{StaticResource AccentBlueBrush}"
+                          BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Shell.CefRequiredVersionDisplay}"
+                               FontSize="10.5" FontWeight="SemiBold"
+                               Foreground="{StaticResource AccentBlueBrush}" />
+                  </Border>
+                </StackPanel>
+                <TextBlock Text="MuGenAI-CEF loads its Chromium engine on demand from data\cef\."
+                           FontSize="11"
+                           Foreground="{StaticResource TextMutedBrush}" />
+              </StackPanel>
+            </StackPanel>
+
+            <TextBlock Text="{Binding Shell.CefMissingMessage}"
+                       FontSize="12"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       TextWrapping="Wrap"
+                       LineHeight="18" />
+
+            <Border Classes="gh-subcard" Padding="10,8">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="Target Folder:" FontSize="11"
+                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Shell.CefFolderPath}" FontSize="11"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding Shell.CefFolderPath}" />
+              </Grid>
+            </Border>
+
+            <Border IsVisible="{Binding Shell.IsDownloadingCefRuntime}"
+                    Classes="gh-subcard" Padding="12,10">
+              <StackPanel Spacing="8">
+                <TextBlock Text="{Binding Shell.CefDownloadStatusText}"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           TextWrapping="Wrap" />
+                <ProgressBar Minimum="0" Maximum="100" Height="6"
+                             Value="{Binding Shell.CefDownloadProgressPercent}"
+                             IsIndeterminate="{Binding Shell.IsCefDownloadIndeterminate}"
+                             Foreground="{StaticResource AccentBlueBrush}"
+                             Background="{StaticResource BorderMutedBrush}" />
+              </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="btn"
+                        IsEnabled="{Binding !Shell.IsDownloadingCefRuntime}"
+                        Click="OnManualDownloadCefClick">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="arrow-up-right-01" Width="13" Height="13"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock Text="Manual Download" FontSize="11.5" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="btn"
+                        IsEnabled="{Binding !Shell.IsDownloadingCefRuntime}"
+                        Click="OnOpenCefFolderClick">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="folder-01" Width="13" Height="13"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock Text="Open data\cef" FontSize="11.5" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="btn btn-danger"
+                        IsVisible="{Binding Shell.IsDownloadingCefRuntime}"
+                        Click="OnCancelCefDownloadClick">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="cancel-01" Width="13" Height="13"
+                                   Foreground="{StaticResource AccentRedBrush}" />
+                    <TextBlock Text="Cancel" FontSize="11.5" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="btn"
+                        IsEnabled="{Binding !Shell.IsDownloadingCefRuntime}"
+                        Click="OnRetryCefClick">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="reload" Width="13" Height="13"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock Text="Retry" FontSize="11.5" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="btn btn-primary"
+                        IsEnabled="{Binding !Shell.IsDownloadingCefRuntime}"
+                        Click="OnDownloadCefClick">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="download-01" Width="13" Height="13"
+                                   Foreground="White" />
+                    <TextBlock Text="Download CEF Runtime" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Row 2: Launcher Footer -->
+      <Border Grid.Row="2"
+              Background="{StaticResource BgPanelBrush}"
+              BorderBrush="{StaticResource BorderMutedBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="14,7">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <CheckBox Grid.Column="0"
+                    Content="Open last workspace on startup"
+                    IsChecked="{Binding Shell.OpenLastWorkspaceOnStartup}"
+                    VerticalAlignment="Center" />
+
+          <TextBlock Grid.Column="1"
+                     Text="{Binding SummaryDisplay}"
+                     FontSize="11"
+                     Foreground="{StaticResource TextMutedBrush}"
+                     HorizontalAlignment="Right"
+                     VerticalAlignment="Center"
+                     Margin="0,0,12,0" />
+
+          <Button Grid.Column="2"
+                  Classes="btn"
+                  Padding="9,3"
+                  Click="OnExitAllClick"
+                  ToolTip.Tip="Close all workspaces and exit MuGenAI-CEF (Ctrl+Q)">
+            <TextBlock Text="Exit All" FontSize="11" Foreground="{StaticResource AccentRedBrush}"
+                       VerticalAlignment="Center" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- Row 3: Collapsible Live Logs Drawer -->
+      <Border Grid.Row="3"
+              IsVisible="{Binding Shell.IsLiveLogsVisible}"
+              Height="160"
+              Background="{StaticResource BgDarkBrush}"
+              BorderBrush="{StaticResource BorderMainBrush}"
+              BorderThickness="0,1,0,0">
+        <Grid RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Background="{StaticResource BgPanelBrush}"
+                  BorderBrush="{StaticResource BorderMutedBrush}" BorderThickness="0,0,0,1"
+                  Padding="10,4">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ctrl:HugeIcon IconName="command-line" Width="14" Height="14"
+                               Foreground="{StaticResource AccentBlueBrush}" />
+                <TextBlock Text="Live Logs" FontSize="11.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Shell.LogCountDisplay}" FontSize="11"
+                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="btn" Padding="7,3" Click="OnCopyLogsClick">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="copy-01" Width="13" Height="13"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock Text="Copy" FontSize="11" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="btn" Padding="7,3" Click="OnClearLogsClick">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="delete-02" Width="13" Height="13"
+                                   Foreground="{StaticResource AccentRedBrush}" />
+                    <TextBlock Text="Clear" FontSize="11" Foreground="{StaticResource AccentRedBrush}"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="btn-icon" Padding="4" Click="OnToggleLiveLogsClick" ToolTip.Tip="Hide Live Logs">
+                  <ctrl:HugeIcon IconName="cancel-01" Width="13" Height="13"
+                                 Foreground="{StaticResource TextSecondaryBrush}" />
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <ScrollViewer Grid.Row="1" Name="LiveLogsScrollViewer"
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto"
+                        Padding="10,6">
+            <ItemsControl ItemsSource="{Binding Shell.LiveLogs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="svc:LogEntry">
+                  <TextBlock Text="{Binding Formatted}"
+                             FontSize="11.5"
+                             Foreground="{StaticResource TextSecondaryBrush}"
+                             Margin="0,1" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+    </Grid>
+  </Border>
+</Window>

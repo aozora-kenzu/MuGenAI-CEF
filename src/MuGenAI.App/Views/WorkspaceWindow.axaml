@@ -1,0 +1,235 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MuGenAI.App.ViewModels"
+        xmlns:ctrl="using:MuGenAI.App.Controls"
+        xmlns:svc="using:MuGenAI.Core.Services"
+        x:Class="MuGenAI.App.Views.WorkspaceWindow"
+        x:DataType="vm:MainViewModel"
+        Title="MuGenAI-CEF"
+        Icon="avares://MuGenAI-CEF/Assets/appicon.png"
+        Width="1280" Height="820"
+        MinWidth="780" MinHeight="480"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{StaticResource BgMainBrush}">
+
+  <Border BorderBrush="{StaticResource BorderMainBrush}" BorderThickness="1">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <!-- Row 0: Unified Zed-style Workspace Header -->
+      <Border Grid.Row="0"
+              Background="{StaticResource BgPanelBrush}"
+              BorderBrush="{StaticResource BorderMutedBrush}"
+              BorderThickness="0,0,0,1"
+              PointerPressed="OnHeaderPointerPressed">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="8,4">
+
+          <!-- Launcher Shortcut & App Brand -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+            <Button Classes="btn-icon" Click="OnOpenLauncherClick"
+                    ToolTip.Tip="Open MuGenAI-CEF Launcher (manage &amp; launch accounts)">
+              <ctrl:HugeIcon IconName="dashboard-square-01" Width="15" Height="15"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+            </Button>
+            <Image Source="avares://MuGenAI-CEF/Assets/appicon.png" Width="18" Height="18" />
+          </StackPanel>
+
+          <!-- Active Account Profile Pill(s) (Single or Split Panes) -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" VerticalAlignment="Center">
+            <Button Name="PrimaryPaneButton" Classes="tab active" Click="OnPrimaryPaneClick"
+                    ToolTip.Tip="Focus left / primary account (Ctrl+1)">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Border Name="PrimaryAccentDot" Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" />
+                <ctrl:HugeIcon Name="PrimaryServiceIcon" IconName="muse" Width="14" Height="14"
+                               Foreground="{StaticResource AccentBlueBrush}" />
+                <TextBlock Name="PrimaryPaneLabel" Text="Muse · Default" FontSize="12" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Button Name="SecondaryPaneButton" Classes="tab" IsVisible="False" Click="OnSecondaryPaneClick"
+                    ToolTip.Tip="Focus right account (Ctrl+2)">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Border Name="SecondaryAccentDot" Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" />
+                <ctrl:HugeIcon Name="SecondaryServiceIcon" IconName="gemini" Width="14" Height="14"
+                               Foreground="{StaticResource AccentBlueBrush}" />
+                <TextBlock Name="SecondaryPaneLabel" Text="Gemini · Default" FontSize="12" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <!-- In-App Header Toast Pill -->
+          <Border Grid.Column="2"
+                  Name="LocalToastBorder"
+                  IsVisible="False"
+                  Background="{StaticResource BgMainBrush}"
+                  BorderBrush="{StaticResource BorderMainBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Padding="8,3"
+                  Margin="8,0"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <ctrl:HugeIcon Name="LocalToastIcon" IconName="information-circle" Width="13" Height="13"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+              <TextBlock Name="LocalToastText" FontSize="11.5"
+                         Foreground="{StaticResource TextPrimaryBrush}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="320" />
+            </StackPanel>
+          </Border>
+
+          <!-- Compact Icon-Only Controls (Navigation, Zoom, Downloads, Clear Session, Live Logs, About) -->
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <Button Classes="btn-icon" Click="OnBackClick" ToolTip.Tip="Back">
+              <ctrl:HugeIcon IconName="arrow-left-01" Width="14" Height="14"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+            </Button>
+            <Button Classes="btn-icon" Click="OnForwardClick" ToolTip.Tip="Forward">
+              <ctrl:HugeIcon IconName="arrow-right-01" Width="14" Height="14"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+            </Button>
+            <Button Classes="btn-icon" Click="OnReloadClick" ToolTip.Tip="Reload Active Pane (Ctrl+R)">
+              <ctrl:HugeIcon IconName="reload" Width="14" Height="14"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+            </Button>
+            <Button Classes="btn-icon" Click="OnHomeClick" ToolTip.Tip="Home">
+              <ctrl:HugeIcon IconName="home-01" Width="14" Height="14"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+            </Button>
+
+            <Border Width="1" Height="14" Background="{StaticResource BorderMutedBrush}" Margin="4,0" />
+
+            <Button Classes="btn-icon" Click="OnZoomOutClick" ToolTip.Tip="Zoom Out">
+              <ctrl:HugeIcon IconName="search-minus" Width="14" Height="14"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+            </Button>
+            <TextBlock Name="ZoomDisplayText" Text="100%" FontSize="10.5"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       VerticalAlignment="Center" Margin="2,0"
+                       ToolTip.Tip="Active Account Zoom Level" />
+            <Button Classes="btn-icon" Click="OnZoomInClick" ToolTip.Tip="Zoom In">
+              <ctrl:HugeIcon IconName="search-add" Width="14" Height="14"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+            </Button>
+
+            <Border Width="1" Height="14" Background="{StaticResource BorderMutedBrush}" Margin="4,0" />
+
+            <Button Classes="btn-icon" Click="OnDownloadsClick" ToolTip.Tip="Downloads (open data/downloads)">
+              <ctrl:HugeIcon IconName="folder-01" Width="14" Height="14"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+            </Button>
+            <Button Classes="btn-icon danger" Click="OnClearSessionClick"
+                    ToolTip.Tip="Clear Active Account Session (cookies, cache &amp; sign-in)">
+              <ctrl:HugeIcon IconName="logout-01" Width="14" Height="14"
+                             Foreground="{StaticResource AccentRedBrush}" />
+            </Button>
+            <Button Name="LiveLogsToggleButton" Classes="btn-icon" Click="OnToggleLiveLogsClick"
+                    ToolTip.Tip="Toggle Live Logs (Ctrl+L)">
+              <ctrl:HugeIcon IconName="command-line" Width="14" Height="14"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+            </Button>
+            <Button Classes="btn-icon" Click="OnAboutClick" ToolTip.Tip="About &amp; Updates">
+              <ctrl:HugeIcon IconName="information-circle" Width="14" Height="14"
+                             Foreground="{StaticResource AccentBlueBrush}" />
+            </Button>
+          </StackPanel>
+
+          <!-- Custom Window Chrome Controls -->
+          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+            <Border Width="1" Height="14" Background="{StaticResource BorderMutedBrush}" Margin="0,0,6,0" />
+            <Button Classes="chrome" Click="OnMinimizeClick" ToolTip.Tip="Minimize">
+              <Path Data="M2,6 H12" Stroke="#8b949e" StrokeThickness="1.4" Width="14" Height="12" />
+            </Button>
+            <Button Classes="chrome" Click="OnMaximizeClick" ToolTip.Tip="Maximize / Restore">
+              <Path Data="M2,2 H12 V12 H2 Z" Stroke="#8b949e" StrokeThickness="1.4" Width="14" Height="14" />
+            </Button>
+            <Button Classes="chrome close" Click="OnCloseClick" ToolTip.Tip="Close Workspace Window (Ctrl+Q to Exit All)">
+              <Path Data="M2,2 L12,12 M12,2 L2,12" Stroke="#8b949e" StrokeThickness="1.4" Width="14" Height="14" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Row 1: Full-Height CEF Browser Host Area (Single or Split) -->
+      <Grid Grid.Row="1" Name="BrowserGrid" ColumnDefinitions="*,0" Background="{StaticResource BgMainBrush}">
+        <Border Grid.Column="0" Name="PrimaryContainer" Background="{StaticResource BgMainBrush}" />
+        <Border Grid.Column="1" Name="SecondaryContainer" IsVisible="False"
+                Background="{StaticResource BgMainBrush}"
+                BorderBrush="{StaticResource BorderMutedBrush}" BorderThickness="0" />
+      </Grid>
+
+      <!-- Row 2: Collapsible Live Logs Drawer -->
+      <Border Grid.Row="2"
+              Name="LiveLogsDrawer"
+              IsVisible="False"
+              Height="170"
+              Background="{StaticResource BgDarkBrush}"
+              BorderBrush="{StaticResource BorderMainBrush}"
+              BorderThickness="0,1,0,0">
+        <Grid RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Background="{StaticResource BgPanelBrush}"
+                  BorderBrush="{StaticResource BorderMutedBrush}" BorderThickness="0,0,0,1"
+                  Padding="10,4">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ctrl:HugeIcon IconName="command-line" Width="14" Height="14"
+                               Foreground="{StaticResource AccentBlueBrush}" />
+                <TextBlock Text="Live Logs" FontSize="11.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding LogCountDisplay}" FontSize="11"
+                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <TextBlock Grid.Column="1"
+                         Name="ActiveUrlText"
+                         Classes="muted"
+                         Margin="12,0"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="btn" Padding="7,3" Click="OnCopyLogsClick" ToolTip.Tip="Copy logs to clipboard">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="copy-01" Width="13" Height="13"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                    <TextBlock Text="Copy" FontSize="11" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="btn" Padding="7,3" Click="OnClearLogsClick" ToolTip.Tip="Clear Live Logs">
+                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="delete-02" Width="13" Height="13"
+                                   Foreground="{StaticResource AccentRedBrush}" />
+                    <TextBlock Text="Clear" FontSize="11" Foreground="{StaticResource AccentRedBrush}"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="btn-icon" Padding="4" Click="OnToggleLiveLogsClick" ToolTip.Tip="Hide Live Logs">
+                  <ctrl:HugeIcon IconName="cancel-01" Width="13" Height="13"
+                                 Foreground="{StaticResource TextSecondaryBrush}" />
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <ScrollViewer Grid.Row="1" Name="LiveLogsScrollViewer"
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto"
+                        Padding="10,6">
+            <ItemsControl ItemsSource="{Binding LiveLogs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="svc:LogEntry">
+                  <TextBlock Text="{Binding Formatted}"
+                             FontSize="11.5"
+                             Foreground="{StaticResource TextSecondaryBrush}"
+                             Margin="0,1" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+    </Grid>
+  </Border>
+</Window>

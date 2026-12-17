@@ -1,0 +1,211 @@
+using MuGenAI.Core.Models;
+using MuGenAI.Core.Paths;
+using MuGenAI.Core.Services;
+
+namespace MuGenAI.Core.Tests;
+
+public sealed class Stage5MultiAccountCoreTests : IDisposable
+{
+    private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), "MuGenAI_Stage5_" + Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void ProfileStore_MigratesLegacyMuseAndGeminiProfilesAndInheritsZoom()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+
+        // Simulate existing v1.0.0 session files under data/profiles/muse and data/profiles/gemini.
+        var legacyMuseMarker = Path.Combine(paths.MuseProfileDirectory, "legacy-session.dat");
+        var legacyGeminiMarker = Path.Combine(paths.GeminiProfileDirectory, "legacy-session.dat");
+        File.WriteAllText(legacyMuseMarker, "muse-v1");
+        File.WriteAllText(legacyGeminiMarker, "gemini-v1");
+
+        var legacySettings = new AppSettings
+        {
+            ZoomMuse = 1.25,
+            ZoomGemini = 0.9
+        };
+
+        var store = new ProfileStore(paths);
+        var migrated = store.LoadOrMigrate(legacySettings);
+
+        Assert.True(File.Exists(paths.ProfilesFilePath));
+        Assert.Equal(2, migrated.Count);
+
+        var muse = Assert.Single(migrated, p => p.ServiceId == ServiceId.Muse);
+        Assert.Equal(ProfileStore.DefaultMuseProfileId, muse.Id);
+        Assert.Equal("Default", muse.Name);
+        Assert.Equal("muse", muse.FolderName);
+        Assert.Equal(1.25, muse.ZoomFactor);
+        Assert.True(muse.IsDefault);
+        Assert.True(File.Exists(Path.Combine(store.GetProfileDirectoryPath(muse), "legacy-session.dat")));
+
+        var gemini = Assert.Single(migrated, p => p.ServiceId == ServiceId.Gemini);
+        Assert.Equal(ProfileStore.DefaultGeminiProfileId, gemini.Id);
+        Assert.Equal("Default", gemini.Name);
+        Assert.Equal("gemini", gemini.FolderName);
+        Assert.Equal(0.9, gemini.ZoomFactor);
+        Assert.True(gemini.IsDefault);
+        Assert.True(File.Exists(Path.Combine(store.GetProfileDirectoryPath(gemini), "legacy-session.dat")));
+    }
+
+    [Fact]
+    public void ProfileStore_CreatesRenamesUpdatesZoomAndPersistsMultiAccountProfiles()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+        var store = new ProfileStore(paths);
+        store.LoadOrMigrate();
+
+        var workGemini = store.CreateProfile(ServiceId.Gemini, "  Work   Account  ", "#3fb950");
+        var studioMuse = store.CreateProfile(ServiceId.Muse, "Studio", "invalid-color");
+
+        Assert.Equal("Work Account", workGemini.Name);
+        Assert.Equal("#3fb950", workGemini.AccentColor);
+        Assert.StartsWith("gemini-work-account-", workGemini.Id, StringComparison.Ordinal);
+        Assert.True(Directory.Exists(store.GetProfileDirectoryPath(workGemini)));
+
+        Assert.Equal("Studio", studioMuse.Name);
+        Assert.Equal(ProfileColorPalette.DefaultMuseColor, studioMuse.AccentColor);
+        Assert.True(Directory.Exists(store.GetProfileDirectoryPath(studioMuse)));
+
+        var renamed = store.RenameProfile(workGemini.Id, "Gemini Kerja", "#d29922");
+        Assert.Equal("Gemini Kerja", renamed.Name);
+        Assert.Equal("#d29922", renamed.AccentColor);
+        Assert.Equal(workGemini.FolderName, renamed.FolderName); // Folder must remain stable for CEF sessions.
+
+        Assert.True(store.UpdateZoom(workGemini.Id, 2.5)); // Clamped to 2.0
+        var usedAt = new DateTimeOffset(2026, 12, 18, 1, 30, 0, TimeSpan.Zero);
+        Assert.True(store.MarkUsed(workGemini.Id, usedAt));
+
+        // Reload from disk with a fresh store instance to verify atomic persistence.
+        var reloadedStore = new ProfileStore(paths);
+        var all = reloadedStore.LoadOrMigrate();
+        Assert.Equal(4, all.Count);
+
+        var reloadedWork = reloadedStore.FindById(workGemini.Id);
+        Assert.NotNull(reloadedWork);
+        Assert.Equal("Gemini Kerja", reloadedWork!.Name);
+        Assert.Equal("#d29922", reloadedWork.AccentColor);
+        Assert.Equal(2.0, reloadedWork.ZoomFactor);
+        Assert.Equal(usedAt, reloadedWork.LastUsedUtc);
+        Assert.Equal(2, reloadedStore.GetByService(ServiceId.Gemini).Count);
+        Assert.Equal(2, reloadedStore.GetByService(ServiceId.Muse).Count);
+    }
+
+    [Fact]
+    public void ProfileStore_DeleteBlocksRunningOrLastRemainingProfileAndCleansFolder()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+        var store = new ProfileStore(paths);
+        store.LoadOrMigrate();
+
+        var extra = store.CreateProfile(ServiceId.Gemini, "Temporary");
+        var extraDir = store.GetProfileDirectoryPath(extra);
+        File.WriteAllText(Path.Combine(extraDir, "cache.bin"), "data");
+
+        // Running profile cannot be deleted.
+        var runningResult = store.DeleteProfile(extra.Id, isCurrentlyRunning: true);
+        Assert.False(runningResult.Success);
+        Assert.True(Directory.Exists(extraDir));
+
+        // Stopped profile is deleted along with its folder.
+        var deletedResult = store.DeleteProfile(extra.Id, isCurrentlyRunning: false);
+        Assert.True(deletedResult.Success);
+        Assert.True(deletedResult.FolderDeleted);
+        Assert.False(Directory.Exists(extraDir));
+        Assert.Null(store.FindById(extra.Id));
+
+        // Can delete down to 1 profile, then deleting the last profile is blocked.
+        var deleteDefaultGemini = store.DeleteProfile(ProfileStore.DefaultGeminiProfileId, isCurrentlyRunning: false);
+        Assert.True(deleteDefaultGemini.Success);
+        var deleteLast = store.DeleteProfile(ProfileStore.DefaultMuseProfileId, isCurrentlyRunning: false);
+        Assert.False(deleteLast.Success);
+        Assert.Single(store.GetAll());
+    }
+
+    [Fact]
+    public void ProfileStore_RecoversFromCorruptJsonAndRejectsUnsafeFolderNames()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+
+        // Corrupt JSON triggers backup + fallback to default migrated profiles.
+        File.WriteAllText(paths.ProfilesFilePath, "{ broken json");
+        var store = new ProfileStore(paths);
+        var recovered = store.LoadOrMigrate();
+        Assert.Equal(2, recovered.Count);
+        Assert.Contains(Directory.GetFiles(paths.DataDirectory), f => Path.GetFileName(f).StartsWith("profiles.json.corrupt.", StringComparison.Ordinal));
+
+        // Unsafe / traversal / _shared folder names must be stripped on load.
+        var poisonedJson = """
+        {
+          "SchemaVersion": 1,
+          "Profiles": [
+            { "Id": "evil1", "Name": "Evil", "ServiceId": "Gemini", "FolderName": "../outside", "AccentColor": "#58a6ff", "ZoomFactor": 1.0 },
+            { "Id": "evil2", "Name": "Shared", "ServiceId": "Gemini", "FolderName": "_shared", "AccentColor": "#58a6ff", "ZoomFactor": 1.0 },
+            { "Id": "valid1", "Name": "Valid", "ServiceId": "Gemini", "FolderName": "gemini-valid", "AccentColor": "#3fb950", "ZoomFactor": 1.1 }
+          ]
+        }
+        """;
+        File.WriteAllText(paths.ProfilesFilePath, poisonedJson);
+
+        var strictStore = new ProfileStore(paths);
+        var sanitized = strictStore.LoadOrMigrate();
+        var onlyValid = Assert.Single(sanitized);
+        Assert.Equal("valid1", onlyValid.Id);
+        Assert.Equal("gemini-valid", onlyValid.FolderName);
+    }
+
+    [Fact]
+    public void PortablePaths_TryResolveProfileDirectory_BlocksTraversalAndReservedNames()
+    {
+        var paths = new PortablePaths(_tempRoot);
+
+        Assert.True(paths.TryResolveProfileDirectory("gemini-work-1234", out var validPath));
+        Assert.StartsWith(paths.ProfilesDirectory, validPath, StringComparison.OrdinalIgnoreCase);
+
+        Assert.False(paths.TryResolveProfileDirectory("_shared", out _));
+        Assert.False(paths.TryResolveProfileDirectory("..", out _));
+        Assert.False(paths.TryResolveProfileDirectory("../settings.json", out _));
+        Assert.False(paths.TryResolveProfileDirectory("nested\\sub", out _));
+        Assert.False(paths.TryResolveProfileDirectory("nested/sub", out _));
+        Assert.False(paths.TryResolveProfileDirectory(@"C:\Windows", out _));
+        Assert.Throws<ArgumentException>(() => paths.GetProfileDirectory("../escape"));
+    }
+
+    [Fact]
+    public void LaunchArgumentParser_ParsesCliAndIpcPayloadsSafely()
+    {
+        var launcher = LaunchArgumentParser.ParseCommandLine(["--launcher"]);
+        Assert.Equal(LaunchRequestKind.Launcher, launcher.Kind);
+        Assert.Equal("LAUNCHER", LaunchArgumentParser.SerializeIpcCommand(launcher));
+
+        var single = LaunchArgumentParser.ParseCommandLine(["--profile", "gemini-work-12ab"]);
+        Assert.Equal(LaunchRequestKind.SingleProfile, single.Kind);
+        Assert.Equal("gemini-work-12ab", single.PrimaryProfileId);
+        var singleIpc = LaunchArgumentParser.SerializeIpcCommand(single);
+        Assert.Equal("PROFILE:gemini-work-12ab", singleIpc);
+        Assert.Equal(single, LaunchArgumentParser.ParseIpcCommand(singleIpc));
+
+        var split = LaunchArgumentParser.ParseCommandLine(["--split=muse-default,gemini-work-12ab"]);
+        Assert.Equal(LaunchRequestKind.SplitProfiles, split.Kind);
+        Assert.Equal("muse-default", split.PrimaryProfileId);
+        Assert.Equal("gemini-work-12ab", split.SecondaryProfileId);
+        var splitIpc = LaunchArgumentParser.SerializeIpcCommand(split);
+        Assert.Equal("SPLIT:muse-default:gemini-work-12ab", splitIpc);
+        Assert.Equal(split, LaunchArgumentParser.ParseIpcCommand(splitIpc));
+
+        // Duplicate split profile or unsafe characters fall back safely to Default.
+        Assert.Equal(LaunchRequestKind.Default, LaunchArgumentParser.ParseCommandLine(["--split=muse-default,muse-default"]).Kind);
+        Assert.Equal(LaunchRequestKind.Default, LaunchArgumentParser.ParseCommandLine(["--profile=../evil"]).Kind);
+        Assert.Equal(LaunchRequestKind.Default, LaunchArgumentParser.ParseIpcCommand("PROFILE:../evil").Kind);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempRoot))
+            Directory.Delete(_tempRoot, recursive: true);
+    }
+}
