@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>Aozora Kenzu</Authors>
+    <Company>AKZ Team</Company>
+    <Product>MuGenAI-CEF</Product>
+    <Copyright>Copyright (c) 2026 Aozora Kenzu / AKZ Team</Copyright>
+    <PackageProjectUrl>https://github.com/aozora-kenzu/MuGenAI-CEF</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/aozora-kenzu/MuGenAI-CEF</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <Description>Core portable paths, settings, service policy, download sanitizer, logging, and SHA-256 updater for MuGenAI-CEF.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MuGenAI.Core.Tests" />
+  </ItemGroup>
+
+</Project>

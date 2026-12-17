@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:MuGenAI.App.Controls"
+        x:Class="MuGenAI.App.Views.ConfirmDialogWindow"
+        Title="Confirm Action"
+        Icon="avares://MuGenAI-CEF/Assets/appicon.png"
+        Width="430"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        Background="Transparent">
+
+  <Border Classes="gh-card" Padding="18" Background="{StaticResource BgPanelBrush}">
+    <StackPanel Spacing="14">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" PointerPressed="OnHeaderPointerPressed">
+        <Border Grid.Column="0" Name="BadgeBorder" Width="32" Height="32" CornerRadius="6"
+                Background="{StaticResource AccentRedSoftBrush}"
+                BorderBrush="{StaticResource AccentRedBrush}" BorderThickness="1">
+          <ctrl:HugeIcon Name="BadgeIcon" IconName="alert-02" Width="16" Height="16"
+                         Foreground="{StaticResource AccentRedBrush}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+
+        <TextBlock Grid.Column="1" Name="TitleText"
+                   FontSize="14" FontWeight="Bold"
+                   Foreground="{StaticResource TextPrimaryBrush}"
+                   VerticalAlignment="Center" />
+
+        <Button Grid.Column="2" Classes="btn-icon" Width="28" Height="28" Padding="0"
+                Click="OnCancelClick" ToolTip.Tip="Cancel">
+          <ctrl:HugeIcon IconName="cancel-01" Width="13" Height="13" Foreground="{StaticResource TextSecondaryBrush}" />
+        </Button>
+      </Grid>
+
+      <TextBlock Name="MessageText"
+                 FontSize="12"
+                 Foreground="{StaticResource TextSecondaryBrush}"
+                 TextWrapping="Wrap"
+                 LineHeight="18" />
+
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+        <Button Name="CancelButton" Classes="btn" Content="Cancel" MinWidth="78" Click="OnCancelClick" />
+        <Button Name="ConfirmButton" Classes="btn btn-danger" MinWidth="112" Click="OnConfirmClick">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <ctrl:HugeIcon Name="ConfirmButtonIcon" IconName="delete-02" Width="13" Height="13" Foreground="{StaticResource AccentRedBrush}" />
+            <TextBlock Name="ConfirmButtonText" Text="Clear Session" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

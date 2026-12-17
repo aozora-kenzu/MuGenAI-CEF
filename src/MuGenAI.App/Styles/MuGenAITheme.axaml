@@ -1,0 +1,206 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Styles.Resources>
+    <!-- Palet Ketat GitHub Dark -->
+    <SolidColorBrush x:Key="BgMainBrush" Color="#0d1117" />
+    <SolidColorBrush x:Key="BgPanelBrush" Color="#161b22" />
+    <SolidColorBrush x:Key="BgDarkBrush" Color="#010409" />
+    <SolidColorBrush x:Key="BorderMainBrush" Color="#30363d" />
+    <SolidColorBrush x:Key="BorderMutedBrush" Color="#21262d" />
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#e6edf3" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8b949e" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#7d8590" />
+
+    <SolidColorBrush x:Key="AccentBlueBrush" Color="#58a6ff" />
+    <SolidColorBrush x:Key="AccentBlueDeepBrush" Color="#2f81f7" />
+    <SolidColorBrush x:Key="AccentBlueSoftBrush" Color="#1a2638" />
+    <SolidColorBrush x:Key="AccentGreenBrush" Color="#3fb950" />
+    <SolidColorBrush x:Key="AccentGreenSoftBrush" Color="#152b1d" />
+    <SolidColorBrush x:Key="AccentRedBrush" Color="#f85149" />
+    <SolidColorBrush x:Key="AccentRedSoftBrush" Color="#2e1619" />
+    <SolidColorBrush x:Key="AccentOrangeBrush" Color="#d29922" />
+    <SolidColorBrush x:Key="AccentYellowBrush" Color="#e3b341" />
+    <SolidColorBrush x:Key="AccentPurpleBrush" Color="#bc8cff" />
+
+    <FontFamily x:Key="MonoFont">avares://MuGenAI-CEF/Assets/Fonts#Ioskeley Mono</FontFamily>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{StaticResource BgMainBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+
+  <Style Selector="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+  </Style>
+
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+
+  <Style Selector="Border.gh-card">
+    <Setter Property="Background" Value="{StaticResource BgPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderMainBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+
+  <Style Selector="Border.gh-subcard">
+    <Setter Property="Background" Value="{StaticResource BgMainBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderMutedBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <!-- Zed-style Top Tab Buttons -->
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.tab:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BorderMutedBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.tab.active /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgMainBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderMainBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+  </Style>
+
+  <!-- Compact Toolbar Icon & Action Buttons -->
+  <Style Selector="Button.btn">
+    <Setter Property="Background" Value="{StaticResource BgPanelBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderMainBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BorderMutedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderMainBrush}" />
+  </Style>
+  <Style Selector="Button.btn:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgDarkBrush}" />
+  </Style>
+
+  <Style Selector="Button.btn-icon">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="5,4" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="MinWidth" Value="26" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.btn-icon:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BorderMutedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderMainBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.btn-icon.active /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentBlueSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentBlueBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.btn-icon.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentRedSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentRedBrush}" />
+  </Style>
+
+  <Style Selector="Button.btn-primary">
+    <Setter Property="Background" Value="{StaticResource AccentBlueDeepBrush}" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentBlueBrush}" />
+  </Style>
+  <Style Selector="Button.btn-primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentBlueBrush}" />
+    <Setter Property="Foreground" Value="#0d1117" />
+  </Style>
+
+  <Style Selector="Button.btn-success">
+    <Setter Property="Background" Value="{StaticResource AccentGreenSoftBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource AccentGreenBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentGreenBrush}" />
+  </Style>
+  <Style Selector="Button.btn-success:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentGreenBrush}" />
+    <Setter Property="Foreground" Value="#0d1117" />
+  </Style>
+
+  <Style Selector="Button.btn-danger">
+    <Setter Property="Background" Value="{StaticResource AccentRedSoftBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource AccentRedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentRedBrush}" />
+  </Style>
+  <Style Selector="Button.btn-danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentRedBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
+  <!-- Frameless Window Chrome Controls -->
+  <Style Selector="Button.chrome">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.chrome:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BorderMutedBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.chrome.close:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentRedBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
+  <!-- Flat Link Button tanpa garis bawah -->
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.link:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="CheckBox">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+  </Style>
+</Styles>

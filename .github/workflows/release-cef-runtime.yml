@@ -1,0 +1,88 @@
+name: Release CEF Runtime
+
+on:
+  push:
+    tags:
+      - 'cef-runtime-*'
+  workflow_dispatch:
+    inputs:
+      runtime_version:
+        description: 'Pinned cef.runtime.win-x64 version (leave empty to read from MuGenAI.App.csproj)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release-cef-runtime:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore NuGet packages (pulls pinned cef.runtime.win-x64)
+        run: dotnet restore MuGenAI-CEF.slnx
+
+      - name: Resolve CEF runtime version and tag
+        id: meta
+        shell: pwsh
+        run: |
+          $ver = "${{ github.event.inputs.runtime_version }}"
+          if ([string]::IsNullOrWhiteSpace($ver) -and "${{ github.ref_type }}" -eq "tag") {
+            $ver = "${{ github.ref_name }}" -replace '^cef-runtime-', ''
+          }
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            [xml]$csprojXml = Get-Content -Path 'src\MuGenAI.App\MuGenAI.App.csproj' -Encoding UTF8
+            $ver = ($csprojXml.Project.PropertyGroup | ForEach-Object { $_.CefRuntimeVersion } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+          }
+          $ver = $ver.Trim().TrimStart('v', 'V')
+          $tag = "cef-runtime-$ver"
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Packaging CEF runtime version $ver for tag $tag"
+
+      - name: Package CEF runtime archive and SHA-256
+        shell: pwsh
+        run: |
+          .\scripts\package-cef-runtime.ps1 -CefRuntimeVersion "${{ steps.meta.outputs.version }}" -Runtime win-x64
+
+      - name: Generate runtime release notes
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $zipName = "MuGenAI-CEF-runtime-$ver-win-x64.zip"
+          $notes = @"
+          On-demand Chromium Embedded Framework (CEF) runtime archive for **MuGenAI-CEF**.
+
+          - **CEF Runtime Version:** ``$ver`` (``cef.runtime.win-x64``)
+          - **Archive:** ``$zipName``
+          - **Checksum:** ``$zipName.sha256``
+
+          ### Automatic Installation (Recommended)
+          Launch ``MuGenAI-CEF.exe`` and click **Download CEF Runtime** when prompted. MuGenAI-CEF automatically downloads this archive, verifies its SHA-256 checksum, and extracts it into ``data\cef\``.
+
+          ### Manual / Offline Installation
+          1. Download ``$zipName`` and verify it against ``$zipName.sha256``.
+          2. Extract all files (including ``libcef.dll``, ``.cef-version``, and ``locales\``) directly into ``data\cef\`` beside ``MuGenAI-CEF.exe``.
+          3. Click **Retry** in MuGenAI-CEF.
+          "@
+          [System.IO.File]::WriteAllText('CEF_RUNTIME_NOTES.md', $notes, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Publish CEF Runtime Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "CEF Runtime v${{ steps.meta.outputs.version }} (win-x64)"
+          body_path: CEF_RUNTIME_NOTES.md
+          make_latest: false
+          generate_release_notes: false
+          files: |
+            dist/MuGenAI-CEF-runtime-*-win-x64.zip
+            dist/MuGenAI-CEF-runtime-*-win-x64.zip.sha256

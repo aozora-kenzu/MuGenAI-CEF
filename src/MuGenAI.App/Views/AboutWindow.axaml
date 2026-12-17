@@ -1,0 +1,208 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MuGenAI.App.ViewModels"
+        xmlns:ctrl="using:MuGenAI.App.Controls"
+        x:Class="MuGenAI.App.Views.AboutWindow"
+        x:DataType="vm:MainViewModel"
+        Title="About MuGenAI-CEF"
+        Icon="avares://MuGenAI-CEF/Assets/appicon.png"
+        Width="560"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        Background="Transparent">
+
+  <Border Classes="gh-card" Padding="18" Background="{StaticResource BgPanelBrush}">
+    <StackPanel Spacing="12">
+
+      <!-- Header: App Icon + Name + Version Badge + Tagline -->
+      <Grid ColumnDefinitions="Auto,*,Auto" PointerPressed="OnHeaderPointerPressed">
+        <Image Grid.Column="0"
+               Source="avares://MuGenAI-CEF/Assets/appicon.png"
+               Width="46" Height="46"
+               Margin="0,0,14,0" />
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="MuGenAI-CEF" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+            <Border Background="{StaticResource AccentBlueSoftBrush}"
+                    BorderBrush="{StaticResource AccentBlueBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="8,1"
+                    VerticalAlignment="Center">
+              <TextBlock Text="{Binding AppVersionDisplay}" FontSize="10.5" FontWeight="SemiBold"
+                         Foreground="{StaticResource AccentBlueBrush}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Text="{Binding AboutSubtitleDisplay}" FontSize="11"
+                     Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Button Grid.Column="2" Classes="btn-icon" Width="28" Height="28" Padding="0"
+                VerticalAlignment="Top" Click="OnCloseClick" ToolTip.Tip="Close">
+          <ctrl:HugeIcon IconName="cancel-01" Width="13" Height="13" Foreground="{StaticResource TextSecondaryBrush}" />
+        </Button>
+      </Grid>
+
+      <!-- Kartu Application Update -->
+      <Border Classes="gh-subcard" Padding="12">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="Application Update" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{StaticResource TextPrimaryBrush}" />
+              <TextBlock Text="{Binding UpdateStatusMessage}" FontSize="11"
+                         Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="btn" Content="Check Now"
+                      IsEnabled="{Binding !IsCheckingUpdates}"
+                      Click="OnCheckUpdatesClick" />
+              <Button Classes="btn btn-success" Content="Update &amp; Restart"
+                      IsVisible="{Binding CanSelfUpdate}"
+                      IsEnabled="{Binding !IsApplyingUpdate}"
+                      Click="OnUpdateAndRestartClick" />
+            </StackPanel>
+          </Grid>
+
+          <WrapPanel Orientation="Horizontal" ItemSpacing="14" LineSpacing="4">
+            <CheckBox Content="Check updates on startup" IsChecked="{Binding CheckUpdatesOnStartup}" />
+            <CheckBox Content="Close button minimizes to tray" IsChecked="{Binding CloseToTray}" />
+            <CheckBox Content="Background / tray sound alerts" IsChecked="{Binding EnableSoundNotifications}" />
+            <CheckBox Content="Windows toast notifications" IsChecked="{Binding EnableToastNotifications}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Kartu CEF Performance -->
+      <Border Classes="gh-subcard" Padding="12">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="CEF Performance" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{StaticResource TextPrimaryBrush}" />
+              <TextBlock Text="Tune Chromium frame pacing, animations, and inactive tab visibility." FontSize="11"
+                         Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Button Grid.Column="1" Classes="btn btn-primary" Content="Restart App"
+                    IsVisible="{Binding RequiresPerformanceRestart}"
+                    VerticalAlignment="Center"
+                    Click="OnRestartAppClick"
+                    ToolTip.Tip="Save settings and restart MuGenAI-CEF to apply startup CEF flags" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+            <CheckBox Grid.Row="0" Grid.Column="0"
+                      Content="Disable GPU VSync (fix 30fps lock)"
+                      IsChecked="{Binding DisableGpuVsync}"
+                      ToolTip.Tip="Adds --disable-gpu-vsync to prevent 60Hz -> 30fps half-rate VSync lock on embedded CEF (restart required)." />
+            <CheckBox Grid.Row="0" Grid.Column="1"
+                      Content="GPU raster &amp; zero-copy"
+                      IsChecked="{Binding EnableGpuRasterZeroCopy}"
+                      ToolTip.Tip="Adds --enable-gpu-rasterization --enable-zero-copy for faster GPU texture transfers (restart required)." />
+
+            <CheckBox Grid.Row="1" Grid.Column="0"
+                      Content="Disable DirectComposition"
+                      IsChecked="{Binding DisableDirectComposition}"
+                      ToolTip.Tip="Adds --disable-direct-composition as a compatibility fallback if DWM composition stutters on iGPU (restart required)." />
+            <CheckBox Grid.Row="1" Grid.Column="1"
+                      Content="Reduced motion (instant)"
+                      IsChecked="{Binding ReducedMotion}"
+                      ToolTip.Tip="Injects reduced-motion CSS overrides to lighten Thinking/streaming animations immediately." />
+
+            <CheckBox Grid.Row="2" Grid.Column="0"
+                      Content="Throttle hidden tab (instant)"
+                      IsChecked="{Binding SleepInactiveTab}"
+                      ToolTip.Tip="Marks the hidden Muse or Gemini tab inactive via CEF WasHidden to reduce background CPU usage (non-Split mode)." />
+            <TextBlock Grid.Row="2" Grid.Column="1"
+                       IsVisible="{Binding RequiresPerformanceRestart}"
+                       Text="Restart required for flag changes."
+                       FontSize="10.5"
+                       Foreground="{StaticResource AccentYellowBrush}"
+                       VerticalAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Tabel Metadata Kunci-Nilai (tanpa garis bawah pada link/metadata) -->
+      <Border Classes="gh-subcard" Padding="12">
+        <Grid ColumnDefinitions="110,*"
+              RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+              RowSpacing="6">
+          <TextBlock Grid.Row="0" Grid.Column="0" Text="Version" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AppVersionDisplay}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="11" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Text="Developer" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="Aozora Kenzu" Foreground="{StaticResource TextPrimaryBrush}" FontSize="11" />
+
+          <TextBlock Grid.Row="2" Grid.Column="0" Text="Organization" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Text="AKZ Team" Foreground="{StaticResource TextPrimaryBrush}" FontSize="11" />
+
+          <TextBlock Grid.Row="3" Grid.Column="0" Text="Email" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <Button Grid.Row="3" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Click="OnEmailClick">
+            <TextBlock Text="{Binding EmailAddress}" Foreground="{StaticResource AccentBlueBrush}" FontSize="11" />
+          </Button>
+
+          <TextBlock Grid.Row="4" Grid.Column="0" Text="Website" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <Button Grid.Row="4" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Click="OnWebsiteClick">
+            <TextBlock Text="{Binding WebsiteUrl}" Foreground="{StaticResource AccentBlueBrush}" FontSize="11" />
+          </Button>
+
+          <TextBlock Grid.Row="5" Grid.Column="0" Text="Telegram" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <Button Grid.Row="5" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Click="OnTelegramClick">
+            <TextBlock Text="{Binding TelegramHandle}" Foreground="{StaticResource AccentBlueBrush}" FontSize="11" />
+          </Button>
+
+          <TextBlock Grid.Row="6" Grid.Column="0" Text="GitHub" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <Button Grid.Row="6" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Click="OnGitHubRepoClick">
+            <TextBlock Text="{Binding GitHubRepoUrl}" Foreground="{StaticResource AccentBlueBrush}" FontSize="11" />
+          </Button>
+
+          <TextBlock Grid.Row="7" Grid.Column="0" Text="License" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <TextBlock Grid.Row="7" Grid.Column="1" Text="MIT License (Copyright © 2026 Aozora Kenzu / AKZ Team)"
+                     Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+
+          <TextBlock Grid.Row="8" Grid.Column="0" Text="Stack" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding StackDisplay}"
+                     Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+
+          <TextBlock Grid.Row="9" Grid.Column="0" Text="App Folder" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding AppFolderPath}"
+                     Foreground="{StaticResource TextMutedBrush}" FontSize="10.5" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding AppFolderPath}" />
+
+          <TextBlock Grid.Row="10" Grid.Column="0" Text="Data Folder" Foreground="{StaticResource TextMutedBrush}" FontSize="11" />
+          <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding DataFolderPath}"
+                     Foreground="{StaticResource TextMutedBrush}" FontSize="10.5" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding DataFolderPath}" />
+        </Grid>
+      </Border>
+
+      <!-- Tombol Aksi Bawah -->
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+        <Button Grid.Column="0" Classes="btn" Click="OnGitHubProfileClick">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <ctrl:HugeIcon IconName="arrow-up-right-01" Width="13" Height="13" Foreground="{StaticResource AccentBlueBrush}" />
+            <TextBlock Text="GitHub Profile" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Grid.Column="1" Classes="btn" Click="OnTelegramClick">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <ctrl:HugeIcon IconName="arrow-up-right-01" Width="13" Height="13" Foreground="{StaticResource AccentBlueBrush}" />
+            <TextBlock Text="Telegram" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Grid.Column="3" Classes="btn btn-primary" Content="Close" MinWidth="82" Click="OnCloseClick" />
+      </Grid>
+
+    </StackPanel>
+  </Border>
+</Window>

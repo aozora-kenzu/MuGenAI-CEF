@@ -1,0 +1,36 @@
+# Build artifacts
+bin/
+obj/
+dist/
+publish/
+
+# Portable runtime data (browser profiles, settings, logs, updates - NEVER commit)
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# IDE & user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Environment & secrets
+.env
+.env.*
+appsettings.Local.json
+settings.json
+
+# Scratch, planning & review docs
+PLAN.md
+REVIEW.md
+CODE_REVIEW.md
+RELEASE_NOTES.md
+*.nupkg
+*.snupkg
+*.log

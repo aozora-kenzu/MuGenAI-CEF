@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MuGenAI.Core/MuGenAI.Core.csproj" />
+    <Project Path="src/MuGenAI.App/MuGenAI.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MuGenAI.Core.Tests/MuGenAI.Core.Tests.csproj" />
+  </Folder>
+</Solution>

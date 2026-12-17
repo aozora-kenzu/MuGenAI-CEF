@@ -1,0 +1,76 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.18362.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <AssemblyName>MuGenAI-CEF</AssemblyName>
+    <RootNamespace>MuGenAI.App</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <CefRuntimeVersion>158.0.7</CefRuntimeVersion>
+    <IncludeCefRuntimeOnPublish Condition="'$(IncludeCefRuntimeOnPublish)' == ''">false</IncludeCefRuntimeOnPublish>
+    <Authors>Aozora Kenzu</Authors>
+    <Company>AKZ Team</Company>
+    <Product>MuGenAI-CEF</Product>
+    <Copyright>Copyright (c) 2026 Aozora Kenzu / AKZ Team</Copyright>
+    <PackageProjectUrl>https://github.com/aozora-kenzu/MuGenAI-CEF</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/aozora-kenzu/MuGenAI-CEF</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <Description>Portable single-file Windows desktop client hosting Muse and Gemini with on-demand CEF runtime in data/cef/ and Zed-style GitHub Dark UI.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Notifications" Version="7.1.2" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+    <PackageReference Include="CefGlue.Next.Common" Version="158.8127.108" />
+    <PackageReference Include="CefGlue.Next.BrowserProcess.Core" Version="158.8127.108" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MuGenAI.Core\MuGenAI.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Pada build pengembangan lokal, tempatkan runtime CEF langsung di data\cef\ agar identik dengan mode produksi on-demand. -->
+  <Target Name="ConfigureDevCefRuntimeTargetDir" BeforeTargets="CefRedistWinX64CopyResources">
+    <PropertyGroup>
+      <CefRedistWinX64TargetDir>$(TargetDir)data\cef\</CefRedistWinX64TargetDir>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Tulis marker .cef-version pada build lokal di data\cef\. -->
+  <Target Name="WriteCefVersionMarkerOnBuild" AfterTargets="CefRedistWinX64CopyResources"
+          Condition="'$(MSBuildRestoreSessionId)' == '' AND Exists('$(CefRedistWinX64TargetDir)libcef.dll')">
+    <WriteLinesToFile File="$(CefRedistWinX64TargetDir).cef-version"
+                      Lines="$(CefRuntimeVersion)"
+                      Overwrite="true"
+                      Encoding="ASCII" />
+  </Target>
+
+  <!-- Jangan salin berkas CEF saat dotnet publish agar hasil rilis bersih hanya single-file MuGenAI-CEF.exe (CEF diunduh on-demand ke data\cef\). -->
+  <Target Name="CefRedistWinX64CopyPublishResources" AfterTargets="Publish"
+          Condition="'$(IncludeCefRuntimeOnPublish)' == 'true' AND '$(MSBuildRestoreSessionId)' == ''">
+    <PropertyGroup>
+      <CefRedistWinX64PublishDir Condition="'$(CefRedistWinX64PublishDir)' == ''">$(PublishDir)data\cef\</CefRedistWinX64PublishDir>
+    </PropertyGroup>
+    <Message Importance="high" Text="Optional CEF runtime publish enabled for $(CefRedistWinX64PublishDir)" />
+  </Target>
+
+</Project>
