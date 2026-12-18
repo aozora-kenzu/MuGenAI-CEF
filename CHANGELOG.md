@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-18
+Separate Windows Taskbar buttons and dynamic badge-ring profile icons.
+
+### Added
+- **Separate Taskbar Buttons & Dynamic Profile Ring Icons (`TaskbarIdentityService`, `ProfileIconGenerator`, `TaskbarIdentityHelper`)** — Assigns a distinct Windows `AppUserModelID` (`AKZTeam.MuGenAI-CEF.Profile.<id>` / `AKZTeam.MuGenAI-CEF.Split.<left>.<right>`) and relaunch metadata (`--profile` / `--split`) to each open account window so profiles never stack under the Launcher (`AKZTeam.MuGenAI-CEF.Launcher`) on the Windows Taskbar and can be pinned individually. Each workspace dynamically renders the original **Muse** or 4-color **Gemini** logo inside a thin circular badge-colored ring on a transparent background (or a dual-colored split circular ring for Split Workspace), exports crisp multi-DPI `.ico` assets (`taskbar.ico` / `data/icons/split-<hash>.ico`), and updates live when edited, while the Launcher retains the main app icon.
+
 ## [2.0.2] - 2026-12-18
 CDP smooth animations, drag-to-reorder Launcher cards & cleaner icons.
 

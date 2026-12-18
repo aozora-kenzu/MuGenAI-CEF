@@ -323,6 +323,33 @@ public sealed class Stage5MultiAccountCoreTests : IDisposable
             reloaded.GetAll().Select(p => p.Id).ToArray());
     }
 
+    [Fact]
+    public void TaskbarIdentityHelper_BuildsDistinctSafeAppIdsAndRelaunchCommands()
+    {
+        var singleId = TaskbarIdentityHelper.BuildProfileAppId("gemini-work-a1b2c3");
+        Assert.Equal("AKZTeam.MuGenAI-CEF.Profile.gemini-work-a1b2c3", singleId);
+        Assert.NotEqual(TaskbarIdentityHelper.LauncherAppId, singleId);
+
+        var splitId = TaskbarIdentityHelper.BuildSplitAppId("muse-default", "gemini-default");
+        Assert.Equal("AKZTeam.MuGenAI-CEF.Split.muse-default.gemini-default", splitId);
+        Assert.NotEqual(singleId, splitId);
+
+        // Very long profile IDs must be bounded under Windows' 128-char AppUserModelID limit.
+        var longId = new string('x', 150);
+        var boundedSingle = TaskbarIdentityHelper.BuildProfileAppId(longId);
+        var boundedSplit = TaskbarIdentityHelper.BuildSplitAppId(longId, longId);
+        Assert.True(boundedSingle.Length <= 120);
+        Assert.True(boundedSplit.Length <= 120);
+
+        Assert.Equal("\"C:\\Apps\\MuGenAI-CEF.exe\" --profile gemini-default",
+            TaskbarIdentityHelper.BuildRelaunchCommand(@"C:\Apps\MuGenAI-CEF.exe", "--profile gemini-default"));
+        Assert.Equal(string.Empty, TaskbarIdentityHelper.BuildRelaunchCommand(null, "--launcher"));
+
+        var splitIconName = TaskbarIdentityHelper.BuildSplitIconFileName("muse-default", "gemini-default");
+        Assert.StartsWith("split-", splitIconName, StringComparison.Ordinal);
+        Assert.EndsWith(".ico", splitIconName, StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

@@ -50,6 +50,8 @@ public sealed partial class LauncherWindow : Window
         LiveLogsToggleButton.Classes.Set("active", _vm.Shell.IsLiveLogsVisible);
         UpdateFilterButtonVisuals();
 
+        TaskbarIdentityService.ApplyLauncherIdentity(this, _vm.Shell.LogHub);
+        Opened += (_, _) => TaskbarIdentityService.ApplyLauncherIdentity(this, _vm.Shell.LogHub);
         KeyDown += OnWindowKeyDown;
         Closing += OnWindowClosing;
         Closed += OnWindowClosed;

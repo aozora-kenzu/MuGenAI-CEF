@@ -116,6 +116,7 @@ public sealed partial class WorkspaceWindow : Window
         }
 
         RefreshHeaderVisuals();
+        ApplyTaskbarIdentity();
         _shell.LiveLogs.CollectionChanged += OnLiveLogsCollectionChanged;
 
         Opened += OnWindowOpened;
@@ -194,6 +195,7 @@ public sealed partial class WorkspaceWindow : Window
                 return;
 
             RefreshHeaderVisuals();
+            ApplyTaskbarIdentity();
         });
     }
 
@@ -333,6 +335,8 @@ public sealed partial class WorkspaceWindow : Window
 
     private async void OnWindowOpened(object? sender, EventArgs e)
     {
+        ApplyTaskbarIdentity();
+
         try
         {
             var tasks = new List<Task<bool>>(2) { _primaryPane.Host.EnsureInitializedAsync() };
@@ -390,6 +394,20 @@ public sealed partial class WorkspaceWindow : Window
         _secondaryPane?.Host.Dispose();
         PrimaryContainer.Child = null;
         SecondaryContainer.Child = null;
+    }
+
+    private void ApplyTaskbarIdentity()
+    {
+        if (_disposed)
+            return;
+
+        TaskbarIdentityService.ApplyWorkspaceIdentity(
+            this,
+            _shell.Paths,
+            _profileStore,
+            _primaryPane.Profile,
+            _secondaryPane?.Profile,
+            _shell.LogHub);
     }
 
     private void RefreshHeaderVisuals()
