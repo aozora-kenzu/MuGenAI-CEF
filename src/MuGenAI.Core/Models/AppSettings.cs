@@ -16,6 +16,7 @@ public sealed class AppSettings
     public bool EnableGpuRasterZeroCopy { get; set; } = false;
     public bool DisableDirectComposition { get; set; } = false;
     public bool ReducedMotion { get; set; } = false;
+    public bool ForceSmoothAnimations { get; set; } = true;
     public bool SleepInactiveTab { get; set; } = false;
     public bool OpenLastWorkspaceOnStartup { get; set; } = false;
     public LastWorkspaceState LastWorkspace { get; set; } = new();

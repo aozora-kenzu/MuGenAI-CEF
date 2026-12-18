@@ -163,6 +163,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
     private bool _hostVisible = true;
     private bool _isBackgroundMonitoring;
     private bool _reducedMotion;
+    private bool _forceSmoothAnimations;
     private bool _sleepWhenHidden;
     private bool _disposed;
 
@@ -187,6 +188,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         _isAuthPopup = isAuthPopup;
         _zoomFactor = Math.Clamp(initialZoom, 0.5, 2.0);
         _reducedMotion = _settings.ReducedMotion;
+        _forceSmoothAnimations = _settings.ForceSmoothAnimations;
         _sleepWhenHidden = _settings.SleepInactiveTab;
         _initialAddress = initialAddress ?? service.HomeUrl;
         CurrentUrl = _initialAddress;
@@ -387,7 +389,21 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
     public void ApplyReducedMotion(bool enabled)
     {
         _reducedMotion = enabled;
+        if (enabled)
+            _forceSmoothAnimations = false;
         ExecuteScript($"window.__mugenaiSetReducedMotion?.({(enabled ? "true" : "false")});");
+        ApplyMotionEmulation(GetBrowserSnapshot());
+    }
+
+    public void ApplyForceSmoothAnimations(bool enabled)
+    {
+        _forceSmoothAnimations = enabled;
+        if (enabled)
+        {
+            _reducedMotion = false;
+            ExecuteScript("window.__mugenaiSetReducedMotion?.(false);");
+        }
+        ApplyMotionEmulation(GetBrowserSnapshot());
     }
 
     public void SetSleepWhenHidden(bool enabled)
@@ -493,6 +509,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
 
         browser.GetHost().SetZoomLevel(Math.Log(_zoomFactor, 1.2));
         SuppressNativeChromiumNotifications(browser);
+        ApplyMotionEmulation(browser);
         UpdateBrowserVisibility();
         Dispatcher.UIThread.Post(RefreshBounds);
         readyTcs?.TrySetResult(true);
@@ -545,10 +562,13 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         UrlChanged?.Invoke(this, address);
     }
 
-    internal void OnLoadStarted(CefFrame frame)
+    internal void OnLoadStarted(CefBrowser browser, CefFrame frame)
     {
-        if (frame.IsMain)
-            ReportStatus($"Loading {Service.DisplayName}...", logToHub: false);
+        if (!frame.IsMain)
+            return;
+
+        ApplyMotionEmulation(browser);
+        ReportStatus($"Loading {Service.DisplayName}...", logToHub: false);
     }
 
     internal void OnLoadCompleted(CefBrowser browser, CefFrame frame, int statusCode)
@@ -559,6 +579,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         if (statusCode is < 200 or >= 400)
             ReportStatus($"{Service.DisplayName} returned HTTP {statusCode}.", isWarning: true);
 
+        ApplyMotionEmulation(browser);
         frame.ExecuteJavaScript(ActivityObserverScript, frame.Url, 1);
         if (_reducedMotion)
             frame.ExecuteJavaScript("window.__mugenaiSetReducedMotion?.(true);", frame.Url, 1);
@@ -1023,6 +1044,45 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         }));
     }
 
+    // Override media feature prefers-reduced-motion melalui CDP Emulation.setEmulatedMedia
+    // sehingga animasi Gemini/Muse tetap halus meskipun Windows Animation effects dimatikan.
+    private void ApplyMotionEmulation(CefBrowser? browser)
+    {
+        if (browser is null || _disposed)
+            return;
+
+        var modeValue = _reducedMotion
+            ? "reduce"
+            : (_forceSmoothAnimations ? "no-preference" : null);
+
+        CefRuntime.PostTask(CefThreadId.UI, new CefActionTask(() =>
+        {
+            if (_disposed)
+                return;
+
+            try
+            {
+                var host = browser.GetHost();
+                using var features = CefListValue.Create();
+                if (!string.IsNullOrEmpty(modeValue))
+                {
+                    using var feature = CefDictionaryValue.Create();
+                    feature.SetString("name", "prefers-reduced-motion");
+                    feature.SetString("value", modeValue);
+                    features.SetDictionary(0, feature);
+                }
+
+                using var parameters = CefDictionaryValue.Create();
+                parameters.SetList("features", features);
+                host.ExecuteDevToolsMethod(0, "Emulation.setEmulatedMedia", parameters);
+            }
+            catch (Exception ex)
+            {
+                _logHub.Warn($"[{Service.DisplayName}] Could not apply motion emulation: {ex.Message}");
+            }
+        }));
+    }
+
     private async Task ClearCacheInPlaceAsync(CefBrowser browser)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1337,7 +1397,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
     private sealed class BrowserLoadHandler(CefBrowserHost host) : CefLoadHandler
     {
         protected override void OnLoadStart(CefBrowser browser, CefFrame frame, CefTransitionType transitionType) =>
-            host.OnLoadStarted(frame);
+            host.OnLoadStarted(browser, frame);
 
         protected override void OnLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode) =>
             host.OnLoadCompleted(browser, frame, httpStatusCode);

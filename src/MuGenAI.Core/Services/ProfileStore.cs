@@ -228,6 +228,42 @@ public sealed class ProfileStore
         }
     }
 
+    public bool MoveProfile(string sourceId, string targetId, bool insertAfter = false)
+    {
+        if (string.IsNullOrWhiteSpace(sourceId) || string.IsNullOrWhiteSpace(targetId))
+            return false;
+
+        var trimmedSource = sourceId.Trim();
+        var trimmedTarget = targetId.Trim();
+        if (trimmedSource.Equals(trimmedTarget, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+
+            var sourceIndex = _profiles.FindIndex(p => p.Id.Equals(trimmedSource, StringComparison.OrdinalIgnoreCase));
+            var initialTargetIndex = _profiles.FindIndex(p => p.Id.Equals(trimmedTarget, StringComparison.OrdinalIgnoreCase));
+            if (sourceIndex < 0 || initialTargetIndex < 0)
+                return false;
+
+            var moving = _profiles[sourceIndex];
+            _profiles.RemoveAt(sourceIndex);
+
+            var targetIndex = _profiles.FindIndex(p => p.Id.Equals(trimmedTarget, StringComparison.OrdinalIgnoreCase));
+            var insertIndex = insertAfter ? targetIndex + 1 : targetIndex;
+            if (insertIndex == sourceIndex)
+            {
+                _profiles.Insert(sourceIndex, moving);
+                return false;
+            }
+
+            _profiles.Insert(insertIndex, moving);
+            SaveLocked();
+            return true;
+        }
+    }
+
     public ProfileDeleteResult DeleteProfile(string id, bool isCurrentlyRunning, bool deleteProfileFolder = true)
     {
         if (string.IsNullOrWhiteSpace(id))

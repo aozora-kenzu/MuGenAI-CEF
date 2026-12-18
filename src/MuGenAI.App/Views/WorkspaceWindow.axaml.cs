@@ -226,6 +226,15 @@ public sealed partial class WorkspaceWindow : Window
         _secondaryPane?.Host.ApplyReducedMotion(enabled);
     }
 
+    public void ApplyForceSmoothAnimations(bool enabled)
+    {
+        if (_disposed)
+            return;
+
+        _primaryPane.Host.ApplyForceSmoothAnimations(enabled);
+        _secondaryPane?.Host.ApplyForceSmoothAnimations(enabled);
+    }
+
     public void SetSleepWhenHidden(bool enabled)
     {
         if (_disposed)

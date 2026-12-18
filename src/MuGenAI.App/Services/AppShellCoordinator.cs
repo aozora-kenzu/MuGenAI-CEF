@@ -67,6 +67,11 @@ public sealed class AppShellCoordinator
             foreach (var ws in _workspaces.ToArray())
                 ws.ApplyReducedMotion(enabled);
         };
+        _shellVm.ForceSmoothAnimationsChangedHandler = enabled =>
+        {
+            foreach (var ws in _workspaces.ToArray())
+                ws.ApplyForceSmoothAnimations(enabled);
+        };
         _shellVm.SleepInactiveTabChangedHandler = enabled =>
         {
             foreach (var ws in _workspaces.ToArray())
@@ -213,6 +218,25 @@ public sealed class AppShellCoordinator
         {
             _logHub.Error($"Failed to update profile: {ex.Message}");
             _shellVm.ShowToast($"Could not update profile: {ex.Message}", ToastLevel.Error);
+        }
+    }
+
+    public bool ReorderProfile(string sourceProfileId, string targetProfileId, bool insertAfter)
+    {
+        try
+        {
+            if (!_profileStore.MoveProfile(sourceProfileId, targetProfileId, insertAfter))
+                return false;
+
+            RefreshLauncherProfiles();
+            _logHub.Info($"Reordered account profile '{sourceProfileId}' {(insertAfter ? "after" : "before")} '{targetProfileId}'.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logHub.Error($"Failed to reorder profile: {ex.Message}");
+            _shellVm.ShowToast($"Could not reorder account: {ex.Message}", ToastLevel.Error);
+            return false;
         }
     }
 

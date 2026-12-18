@@ -20,6 +20,25 @@ public sealed class Stage3ShellCoreTests : IDisposable
     }
 
     [Fact]
+    public void AppSettings_ForceSmoothAnimationsDefaultsTrueAndPersists()
+    {
+        var paths = new PortablePaths(_tempDir);
+        var store = new SettingsStore(paths);
+
+        var defaults = store.LoadSettings();
+        Assert.True(defaults.ForceSmoothAnimations);
+        Assert.False(defaults.ReducedMotion);
+
+        defaults.ForceSmoothAnimations = false;
+        defaults.ReducedMotion = true;
+        store.SaveSettings(defaults);
+
+        var reloaded = store.LoadSettings();
+        Assert.False(reloaded.ForceSmoothAnimations);
+        Assert.True(reloaded.ReducedMotion);
+    }
+
+    [Fact]
     public void HotkeyGestureParser_ParsesValidGesturesAndFallsBackSafely()
     {
         Assert.True(HotkeyGestureParser.TryParse("ctrl+alt+a", out var parsed));

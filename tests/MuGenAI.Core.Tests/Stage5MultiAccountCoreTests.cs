@@ -288,6 +288,41 @@ public sealed class Stage5MultiAccountCoreTests : IDisposable
         Assert.False(Directory.Exists(paths.GeminiProfileDirectory));
     }
 
+    [Fact]
+    public void ProfileStore_MoveProfileReordersPersistsAndIgnoresNoOps()
+    {
+        var paths = new PortablePaths(_tempRoot);
+        paths.EnsureDirectories();
+        var store = new ProfileStore(paths);
+        store.LoadOrMigrate();
+
+        var work = store.CreateProfile(ServiceId.Gemini, "Work");
+        var studio = store.CreateProfile(ServiceId.Muse, "Studio");
+        // Initial order: [muse-default, gemini-default, work, studio]
+
+        // No-op moves should return false without altering order.
+        Assert.False(store.MoveProfile(ProfileStore.DefaultMuseProfileId, ProfileStore.DefaultMuseProfileId, false));
+        Assert.False(store.MoveProfile(ProfileStore.DefaultMuseProfileId, ProfileStore.DefaultGeminiProfileId, insertAfter: false));
+        Assert.False(store.MoveProfile(ProfileStore.DefaultGeminiProfileId, ProfileStore.DefaultMuseProfileId, insertAfter: true));
+        Assert.False(store.MoveProfile("unknown-id", work.Id, false));
+
+        // Move "studio" before "muse-default" -> [studio, muse-default, gemini-default, work]
+        Assert.True(store.MoveProfile(studio.Id, ProfileStore.DefaultMuseProfileId, insertAfter: false));
+        Assert.Equal(
+            [studio.Id, ProfileStore.DefaultMuseProfileId, ProfileStore.DefaultGeminiProfileId, work.Id],
+            store.GetAll().Select(p => p.Id).ToArray());
+
+        // Move "muse-default" after "work" -> [studio, gemini-default, work, muse-default]
+        Assert.True(store.MoveProfile(ProfileStore.DefaultMuseProfileId, work.Id, insertAfter: true));
+
+        // Reload from disk to verify persisted order.
+        var reloaded = new ProfileStore(paths);
+        reloaded.LoadOrMigrate();
+        Assert.Equal(
+            [studio.Id, ProfileStore.DefaultGeminiProfileId, work.Id, ProfileStore.DefaultMuseProfileId],
+            reloaded.GetAll().Select(p => p.Id).ToArray());
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

@@ -33,6 +33,7 @@ public interface IBrowserHost : IDisposable
     void NotifyWindowMoved();
     void SetBackgroundMonitoring(bool isBackground);
     void ApplyReducedMotion(bool enabled);
+    void ApplyForceSmoothAnimations(bool enabled);
     void SetSleepWhenHidden(bool enabled);
     Task<bool> ClearCacheAsync();
     Task<bool> ClearSessionAsync();

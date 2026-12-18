@@ -50,6 +50,21 @@
     <Setter Property="CornerRadius" Value="8" />
   </Style>
 
+  <Style Selector="Border.profile-card">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.profile-card:pointerover">
+    <Setter Property="BorderBrush" Value="#484f58" />
+  </Style>
+  <Style Selector="Border.profile-card.dragging">
+    <Setter Property="BorderBrush" Value="{StaticResource AccentBlueBrush}" />
+    <Setter Property="Opacity" Value="0.82" />
+    <Setter Property="Cursor" Value="SizeNorthSouth" />
+  </Style>
+  <Style Selector="Border.profile-card:pointerover Grid.drag-grip">
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+
   <Style Selector="Border.gh-subcard">
     <Setter Property="Background" Value="{StaticResource BgMainBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource BorderMutedBrush}" />
