@@ -59,7 +59,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var infoVer = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
-            ?? "2.1.0";
+            ?? "2.1.1";
         var plusIdx = infoVer.IndexOf('+');
         AppVersion = plusIdx > 0 ? infoVer[..plusIdx] : infoVer;
 

@@ -23,6 +23,30 @@ public static class ProfileIconGenerator
         return new WindowIcon(new AvaloniaBitmap(ms));
     }
 
+    // Exports a crisp transparent PNG (logo + circular badge-colored ring) for Windows Toast Notifications.
+    public static bool TryWriteToastPngFile(string pngPath, AccountProfile primary, AccountProfile? secondary = null, int size = 128)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(pngPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            var tempPath = pngPath + ".tmp";
+            using (var bmp = RenderIconBitmap(primary, secondary, Math.Clamp(size, 48, 256)))
+            {
+                bmp.Save(tempPath, ImageFormat.Png);
+            }
+
+            File.Move(tempPath, pngPath, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     // Writes a multi-size PNG-in-ICO file so Windows Taskbar and Pin-to-Taskbar stay sharp at every DPI.
     public static bool TryWriteIcoFile(string icoPath, AccountProfile primary, AccountProfile? secondary = null)
     {

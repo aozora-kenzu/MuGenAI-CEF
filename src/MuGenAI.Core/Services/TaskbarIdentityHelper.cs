@@ -4,8 +4,8 @@ using MuGenAI.Core.Models;
 
 namespace MuGenAI.Core.Services;
 
-// Builds Windows Taskbar AppUserModelIDs and relaunch commands so the Launcher and each
-// profile / split workspace appear as separate, independently pinnable taskbar buttons.
+// Builds Windows Taskbar AppUserModelIDs, relaunch commands, dynamic toast logo filenames,
+// and per-window foreground/background evaluation for multi-window notifications.
 public static class TaskbarIdentityHelper
 {
     public const string LauncherAppId = "AKZTeam.MuGenAI-CEF.Launcher";
@@ -38,6 +38,61 @@ public static class TaskbarIdentityHelper
     {
         var hash = ComputeShortHash($"{leftProfileId.Trim().ToLowerInvariant()}|{rightProfileId.Trim().ToLowerInvariant()}");
         return $"split-{hash}.ico";
+    }
+
+    // Names each Windows Toast PNG logo by service + normalized badge color so editing a profile's
+    // badge color automatically bypasses Windows Notification Center's file-path image cache.
+    public static string BuildToastLogoFileName(AccountProfile profile) =>
+        BuildToastLogoFileName(profile.ServiceId, profile.AccentColor);
+
+    public static string BuildToastLogoFileName(ServiceId serviceId, string? accentColor)
+    {
+        var serviceToken = serviceId == ServiceId.Gemini ? "gemini" : "muse";
+        var normalizedHex = ProfileColorPalette.NormalizeColor(accentColor, serviceId)
+            .TrimStart('#')
+            .ToLowerInvariant();
+        return $"toast-{serviceToken}-{normalizedHex}.png";
+    }
+
+    // Determines whether a specific workspace window is in the background or tray.
+    // Compares top-level HWNDs (not just Environment.ProcessId) so switching from Gemini
+    // to another MuGenAI-CEF window (e.g., Muse or Launcher) correctly treats Gemini as background.
+    public static bool EvaluateWindowBackgroundState(
+        bool isVisible,
+        bool isMinimized,
+        nint targetHwnd,
+        nint foregroundHwnd,
+        nint foregroundRootHwnd,
+        nint foregroundRootOwnerHwnd,
+        uint foregroundProcessId,
+        uint currentProcessId,
+        Func<uint, bool>? isWindowOwnedProcess = null)
+    {
+        if (!isVisible || isMinimized)
+            return true;
+
+        if (foregroundHwnd == 0)
+            return true;
+
+        if (targetHwnd != 0 &&
+            (foregroundHwnd == targetHwnd ||
+             foregroundRootHwnd == targetHwnd ||
+             foregroundRootOwnerHwnd == targetHwnd))
+        {
+            return false;
+        }
+
+        // Allow detached child browser windows owned by this specific workspace window to count as foreground,
+        // while never treating other Avalonia windows sharing currentProcessId as foreground.
+        if (foregroundProcessId != 0 &&
+            foregroundProcessId != currentProcessId &&
+            isWindowOwnedProcess is not null &&
+            isWindowOwnedProcess(foregroundProcessId))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     public static string BuildRelaunchCommand(string? executablePath, string arguments)

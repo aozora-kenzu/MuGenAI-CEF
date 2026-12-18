@@ -350,6 +350,99 @@ public sealed class Stage5MultiAccountCoreTests : IDisposable
         Assert.EndsWith(".ico", splitIconName, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TaskbarIdentityHelper_BuildsCacheBustingToastLogoFileNames()
+    {
+        Assert.Equal("toast-gemini-3fb950.png",
+            TaskbarIdentityHelper.BuildToastLogoFileName(ServiceId.Gemini, "#3FB950"));
+        Assert.Equal("toast-muse-58a6ff.png",
+            TaskbarIdentityHelper.BuildToastLogoFileName(ServiceId.Muse, "not-a-color"));
+
+        var profile = new AccountProfile
+        {
+            Id = "gemini-work",
+            Name = "Work",
+            ServiceId = ServiceId.Gemini,
+            FolderName = "gemini-work",
+            AccentColor = "#f778ba"
+        };
+        var beforeEdit = TaskbarIdentityHelper.BuildToastLogoFileName(profile);
+        Assert.Equal("toast-gemini-f778ba.png", beforeEdit);
+
+        profile.AccentColor = "#d29922";
+        var afterEdit = TaskbarIdentityHelper.BuildToastLogoFileName(profile);
+        Assert.Equal("toast-gemini-d29922.png", afterEdit);
+        Assert.NotEqual(beforeEdit, afterEdit);
+    }
+
+    [Fact]
+    public void TaskbarIdentityHelper_EvaluatesPerWindowBackgroundStateAcrossSameProcessWindows()
+    {
+        const uint appPid = 4200;
+        const uint geminiChildPid = 8801;
+        const uint museChildPid = 8802;
+        const nint geminiHwnd = 1001;
+        const nint museHwnd = 1002;
+        const nint externalHwnd = 9999;
+
+        bool IsGeminiChild(uint pid) => pid == geminiChildPid;
+
+        // 1. Gemini window itself is in the foreground -> NOT background.
+        Assert.False(TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: true, isMinimized: false,
+            targetHwnd: geminiHwnd, foregroundHwnd: geminiHwnd,
+            foregroundRootHwnd: geminiHwnd, foregroundRootOwnerHwnd: geminiHwnd,
+            foregroundProcessId: appPid, currentProcessId: appPid,
+            isWindowOwnedProcess: IsGeminiChild));
+
+        // 2. Modal dialog owned by Gemini is in the foreground -> NOT background.
+        Assert.False(TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: true, isMinimized: false,
+            targetHwnd: geminiHwnd, foregroundHwnd: 5555,
+            foregroundRootHwnd: 5555, foregroundRootOwnerHwnd: geminiHwnd,
+            foregroundProcessId: appPid, currentProcessId: appPid,
+            isWindowOwnedProcess: IsGeminiChild));
+
+        // 3. Another MuGenAI-CEF window (Muse or Launcher) in the SAME process is in foreground -> Gemini IS background!
+        Assert.True(TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: true, isMinimized: false,
+            targetHwnd: geminiHwnd, foregroundHwnd: museHwnd,
+            foregroundRootHwnd: museHwnd, foregroundRootOwnerHwnd: museHwnd,
+            foregroundProcessId: appPid, currentProcessId: appPid,
+            isWindowOwnedProcess: IsGeminiChild));
+
+        // 4. Detached child window owned by THIS Gemini window -> NOT background.
+        Assert.False(TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: true, isMinimized: false,
+            targetHwnd: geminiHwnd, foregroundHwnd: 7777,
+            foregroundRootHwnd: 7777, foregroundRootOwnerHwnd: 7777,
+            foregroundProcessId: geminiChildPid, currentProcessId: appPid,
+            isWindowOwnedProcess: IsGeminiChild));
+
+        // 5. Detached child window owned by ANOTHER workspace (Muse) -> Gemini IS background.
+        Assert.True(TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: true, isMinimized: false,
+            targetHwnd: geminiHwnd, foregroundHwnd: 7778,
+            foregroundRootHwnd: 7778, foregroundRootOwnerHwnd: 7778,
+            foregroundProcessId: museChildPid, currentProcessId: appPid,
+            isWindowOwnedProcess: IsGeminiChild));
+
+        // 6. External app window or minimized/hidden -> IS background.
+        Assert.True(TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: true, isMinimized: false,
+            targetHwnd: geminiHwnd, foregroundHwnd: externalHwnd,
+            foregroundRootHwnd: externalHwnd, foregroundRootOwnerHwnd: externalHwnd,
+            foregroundProcessId: 9000, currentProcessId: appPid,
+            isWindowOwnedProcess: IsGeminiChild));
+
+        Assert.True(TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: true, isMinimized: true,
+            targetHwnd: geminiHwnd, foregroundHwnd: geminiHwnd,
+            foregroundRootHwnd: geminiHwnd, foregroundRootOwnerHwnd: geminiHwnd,
+            foregroundProcessId: appPid, currentProcessId: appPid,
+            isWindowOwnedProcess: IsGeminiChild));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

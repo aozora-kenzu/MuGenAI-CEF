@@ -69,7 +69,7 @@ public sealed class WindowsToastService : IDisposable
         if (_disposed || !enabled || !_available || profile is null)
             return false;
 
-        if (!SoundNotificationService.IsApplicationInBackgroundOrTray(window, isOwnedProcess))
+        if (!SoundNotificationService.IsWindowInBackgroundOrTray(window, isOwnedProcess))
             return false;
 
         var profileKey = profile.Id.ToLowerInvariant();
@@ -95,8 +95,9 @@ public sealed class WindowsToastService : IDisposable
                 // Mute Windows default toast audio because MuGenAI-CEF plays its own WAV alert via SoundNotificationService.
                 .AddAudio(new Uri("ms-winsoundevent:Notification.Default"), silent: true);
 
-            if (!string.IsNullOrWhiteSpace(_logoFilePath) && File.Exists(_logoFilePath))
-                builder.AddAppLogoOverride(new Uri(_logoFilePath), ToastGenericAppLogoCrop.Default);
+            var logoPath = EnsureProfileToastLogoFile(profile) ?? _logoFilePath;
+            if (!string.IsNullOrWhiteSpace(logoPath) && File.Exists(logoPath))
+                builder.AddAppLogoOverride(new Uri(logoPath), ToastGenericAppLogoCrop.Default);
 
             var safeTag = BuildSafeToastTag(profile.Id, kind);
             builder.Show(toast =>
@@ -174,6 +175,25 @@ public sealed class WindowsToastService : IDisposable
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profileId)))[..12];
         return $"p-{hash}-{kind}";
+    }
+
+    private string? EnsureProfileToastLogoFile(AccountProfile profile)
+    {
+        try
+        {
+            var fileName = TaskbarIdentityHelper.BuildToastLogoFileName(profile);
+            var logoPath = Path.Combine(_paths.DataDirectory, "icons", fileName);
+            if (File.Exists(logoPath) && new FileInfo(logoPath).Length > 0)
+                return logoPath;
+
+            return ProfileIconGenerator.TryWriteToastPngFile(logoPath, profile, secondary: null, size: 128)
+                ? logoPath
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private string? EnsureToastLogoFile()

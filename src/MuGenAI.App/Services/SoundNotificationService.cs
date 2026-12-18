@@ -12,19 +12,24 @@ public enum NotificationSoundKind
 }
 
 // Pemutar suara notifikasi portabel (zero-dependency via winmm.dll PlaySound + aset WAV tertanam di memori).
-// Suara HANYA diputar ketika MuGenAI berada di belakang aplikasi lain yang aktif (background) atau di System Tray.
+// Suara HANYA diputar ketika jendela profil pemicu berada di background (tertutup jendela lain, termasuk jendela
+// MuGenAI-CEF lainnya seperti Muse/Launcher), diminimize, atau tersembunyi di System Tray.
 public sealed class SoundNotificationService : IDisposable
 {
     private const uint SndAsync = 0x0001;
     private const uint SndNoDefault = 0x0002;
     private const uint SndMemory = 0x0004;
+    private const uint GaRoot = 2;
+    private const uint GaRootOwner = 3;
     private const string EmbeddedNotificationAssetUri = "avares://MuGenAI-CEF/Assets/mixkit-positive-notification-951.wav";
 
     private static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(2.5);
+    private static readonly TimeSpan MinGlobalPlaybackGap = TimeSpan.FromMilliseconds(400);
 
     private readonly LogHub? _logHub;
     private readonly object _sync = new();
-    private readonly Dictionary<NotificationSoundKind, DateTimeOffset> _lastPlayed = new();
+    private readonly Dictionary<(string ProfileKey, NotificationSoundKind Kind), DateTimeOffset> _lastPlayed = new();
+    private DateTimeOffset _lastAnyPlayed = DateTimeOffset.MinValue;
 
     private GCHandle _completedHandle;
     private GCHandle _attentionHandle;
@@ -53,47 +58,67 @@ public sealed class SoundNotificationService : IDisposable
         _attentionHandle = GCHandle.Alloc(attentionWav, GCHandleType.Pinned);
     }
 
-    public static bool IsApplicationInBackgroundOrTray(Window window, Func<uint, bool>? isOwnedProcess = null)
+    public static bool IsWindowInBackgroundOrTray(Window window, Func<uint, bool>? isWindowOwnedProcess = null)
     {
-        // 1. Tersembunyi di System Tray atau diminimize ke taskbar.
-        if (!window.IsVisible || window.WindowState == WindowState.Minimized)
+        var isVisible = window.IsVisible;
+        var isMinimized = window.WindowState == WindowState.Minimized;
+        if (!isVisible || isMinimized)
             return true;
 
-        // 2. Cek apakah jendela foreground Windows saat ini milik proses MuGenAI-CEF (atau proses anak CEF-nya).
         var fgHwnd = GetForegroundWindow();
         if (fgHwnd == IntPtr.Zero)
             return true;
 
+        var targetHwnd = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        var fgRootHwnd = GetAncestor(fgHwnd, GaRoot);
+        var fgRootOwnerHwnd = GetAncestor(fgHwnd, GaRootOwner);
         _ = GetWindowThreadProcessId(fgHwnd, out var foregroundPid);
-        if (foregroundPid == (uint)Environment.ProcessId)
-            return false;
 
-        if (isOwnedProcess is not null && isOwnedProcess(foregroundPid))
-            return false;
-
-        return true;
+        return TaskbarIdentityHelper.EvaluateWindowBackgroundState(
+            isVisible: isVisible,
+            isMinimized: isMinimized,
+            targetHwnd: targetHwnd,
+            foregroundHwnd: fgHwnd,
+            foregroundRootHwnd: fgRootHwnd,
+            foregroundRootOwnerHwnd: fgRootOwnerHwnd,
+            foregroundProcessId: foregroundPid,
+            currentProcessId: (uint)Environment.ProcessId,
+            isWindowOwnedProcess: isWindowOwnedProcess);
     }
+
+    public static bool IsApplicationInBackgroundOrTray(Window window, Func<uint, bool>? isWindowOwnedProcess = null) =>
+        IsWindowInBackgroundOrTray(window, isWindowOwnedProcess);
 
     public bool NotifyIfBackground(
         Window window,
         bool enabled,
         NotificationSoundKind kind,
         string? reason = null,
-        Func<uint, bool>? isOwnedProcess = null)
+        Func<uint, bool>? isWindowOwnedProcess = null,
+        string? profileKey = null)
     {
         if (_disposed || !enabled)
             return false;
 
-        if (!IsApplicationInBackgroundOrTray(window, isOwnedProcess))
+        if (!IsWindowInBackgroundOrTray(window, isWindowOwnedProcess))
             return false;
+
+        var normalizedProfile = string.IsNullOrWhiteSpace(profileKey)
+            ? "default"
+            : profileKey.Trim().ToLowerInvariant();
 
         lock (_sync)
         {
             var now = DateTimeOffset.UtcNow;
-            if (_lastPlayed.TryGetValue(kind, out var last) && now - last < Cooldown)
+            var key = (normalizedProfile, kind);
+            if (_lastPlayed.TryGetValue(key, out var last) && now - last < Cooldown)
                 return false;
 
-            _lastPlayed[kind] = now;
+            if (now - _lastAnyPlayed < MinGlobalPlaybackGap)
+                return false;
+
+            _lastPlayed[key] = now;
+            _lastAnyPlayed = now;
         }
 
         try
@@ -233,6 +258,9 @@ public sealed class SoundNotificationService : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);

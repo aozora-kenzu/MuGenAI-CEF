@@ -45,6 +45,7 @@ public sealed partial class WorkspaceWindow : Window
     private readonly Action<Window> _openAboutAction;
     private readonly Action _exitAllAction;
     private readonly Action<WorkspaceWindow, AccountProfile, NotificationSoundKind, string> _notificationCallback;
+    private readonly Action? _focusStateChangedCallback;
 
     private readonly WorkspacePane _primaryPane;
     private readonly WorkspacePane? _secondaryPane;
@@ -66,7 +67,8 @@ public sealed partial class WorkspaceWindow : Window
         Action<Window> openAboutAction,
         Action exitAllAction,
         Action<WorkspaceWindow, AccountProfile, NotificationSoundKind, string> notificationCallback,
-        bool restoreSavedBounds = true)
+        bool restoreSavedBounds = true,
+        Action? focusStateChangedCallback = null)
     {
         _shell = shell;
         _profileStore = profileStore;
@@ -75,6 +77,7 @@ public sealed partial class WorkspaceWindow : Window
         _openAboutAction = openAboutAction;
         _exitAllAction = exitAllAction;
         _notificationCallback = notificationCallback;
+        _focusStateChangedCallback = focusStateChangedCallback;
 
         DataContext = shell;
         InitializeComponent();
@@ -122,8 +125,16 @@ public sealed partial class WorkspaceWindow : Window
         Opened += OnWindowOpened;
         Closing += OnWindowClosing;
         Closed += OnWindowClosed;
-        Activated += (_, _) => UpdateBackgroundMonitoring();
-        Deactivated += (_, _) => Dispatcher.UIThread.Post(UpdateBackgroundMonitoring, DispatcherPriority.Background);
+        Activated += (_, _) =>
+        {
+            UpdateBackgroundMonitoring();
+            _focusStateChangedCallback?.Invoke();
+        };
+        Deactivated += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            UpdateBackgroundMonitoring();
+            _focusStateChangedCallback?.Invoke();
+        }, DispatcherPriority.Background);
         KeyDown += OnWindowKeyDown;
         Resized += (_, _) => RefreshAllBounds();
         PositionChanged += (_, _) => NotifyAllWindowMoved();
@@ -458,12 +469,14 @@ public sealed partial class WorkspaceWindow : Window
         _secondaryPane?.Host.NotifyWindowMoved();
     }
 
+    public void RefreshBackgroundMonitoring() => UpdateBackgroundMonitoring();
+
     private void UpdateBackgroundMonitoring()
     {
         if (_disposed)
             return;
 
-        var isBackground = SoundNotificationService.IsApplicationInBackgroundOrTray(this, OwnsProcessId);
+        var isBackground = SoundNotificationService.IsWindowInBackgroundOrTray(this, OwnsProcessId);
         _primaryPane.Host.SetBackgroundMonitoring(isBackground);
         _secondaryPane?.Host.SetBackgroundMonitoring(isBackground);
     }
@@ -474,10 +487,12 @@ public sealed partial class WorkspaceWindow : Window
         {
             RefreshAllBounds();
             UpdateBackgroundMonitoring();
+            _focusStateChangedCallback?.Invoke();
         }
         else if (e.Property == IsVisibleProperty)
         {
             UpdateBackgroundMonitoring();
+            _focusStateChangedCallback?.Invoke();
         }
     }
 
