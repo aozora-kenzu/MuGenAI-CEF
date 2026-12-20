@@ -146,6 +146,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
     private readonly bool _ownsRequestContext;
     private readonly object _stateSync = new();
     private readonly List<AuthPopupWindow> _authPopups = [];
+    private readonly Dictionary<uint, string> _activeDownloadPaths = [];
     private readonly ConcurrentDictionary<(string Host, CefMediaAccessPermissionTypes Permissions), bool> _mediaPermissions = new();
     private readonly Queue<DateTimeOffset> _recentRecoveries = [];
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
@@ -165,6 +166,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
     private bool _reducedMotion;
     private bool _forceSmoothAnimations;
     private bool _sleepWhenHidden;
+    private bool _countedAsActiveBrowser;
     private bool _disposed;
 
     public CefBrowserHost(
@@ -424,11 +426,11 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         lock (_stateSync)
             popups = [.. _authPopups];
 
-        foreach (var popup in popups)
+        var allClosed = true;
+        if (popups.Length > 0)
         {
-            var popupClosed = await popup.CloseBrowserAsync(effectiveTimeout);
-            if (!popupClosed)
-                return false;
+            var popupResults = await Task.WhenAll(popups.Select(popup => popup.CloseBrowserAsync(effectiveTimeout)));
+            allClosed = popupResults.All(static closed => closed);
         }
 
         TaskCompletionSource? closedTcs;
@@ -437,7 +439,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         {
             browser = _browser;
             if (browser is null)
-                return true;
+                return allClosed;
 
             _browserClosed ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             closedTcs = _browserClosed;
@@ -447,7 +449,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         try
         {
             await closedTcs.Task.WaitAsync(effectiveTimeout);
-            return true;
+            return allClosed;
         }
         catch (TimeoutException)
         {
@@ -462,6 +464,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
             return;
 
         _disposed = true;
+        ReleaseAllActiveDownloadReservations();
         AuthPopupWindow[] popups;
         lock (_stateSync)
         {
@@ -502,6 +505,11 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         lock (_stateSync)
         {
             _browser = browser;
+            if (!_countedAsActiveBrowser)
+            {
+                _countedAsActiveBrowser = true;
+                CefRuntimeBootstrap.RegisterActiveBrowser();
+            }
             IsBrowserReady = true;
             IsInitializing = false;
             readyTcs = _browserReady;
@@ -527,6 +535,11 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
             if (_browser?.Identifier == browser.Identifier)
             {
                 _browser = null;
+                if (_countedAsActiveBrowser)
+                {
+                    _countedAsActiveBrowser = false;
+                    CefRuntimeBootstrap.UnregisterActiveBrowser();
+                }
                 IsBrowserReady = false;
                 IsInitializing = false;
                 closedTcs = _browserClosed;
@@ -539,6 +552,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
             }
         }
 
+        ReleaseAllActiveDownloadReservations();
         closedTcs?.TrySetResult();
         readyTcs?.TrySetResult(false);
         contextToDispose?.Dispose();
@@ -832,11 +846,25 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
 
     internal void OnDownloadStarting(CefDownloadItem downloadItem, string suggestedName, CefBeforeDownloadCallback callback)
     {
-        var targetPath = DownloadFileHelper.ResolveUniqueTargetPath(
+        var targetPath = DownloadFileHelper.ReserveUniqueTargetPath(
             _downloadsDirectory,
             suggestedName,
             downloadItem.Url);
-        callback.Continue(targetPath, showDialog: false);
+        lock (_stateSync)
+            _activeDownloadPaths[downloadItem.Id] = targetPath;
+
+        try
+        {
+            callback.Continue(targetPath, showDialog: false);
+        }
+        catch
+        {
+            lock (_stateSync)
+                _activeDownloadPaths.Remove(downloadItem.Id);
+            DownloadFileHelper.ReleaseReservedTargetPath(targetPath);
+            throw;
+        }
+
         ReportStatus($"Downloading {Path.GetFileName(targetPath)}...");
     }
 
@@ -844,6 +872,7 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
     {
         if (downloadItem.IsComplete)
         {
+            ReleaseDownloadReservation(downloadItem.Id, downloadItem.FullPath);
             var fileName = Path.GetFileName(downloadItem.FullPath);
             var message = $"Downloaded {fileName} to data/downloads.";
             _logHub.Info($"[{Service.DisplayName}] {message}");
@@ -852,8 +881,38 @@ public sealed class CefBrowserHost : NativeControlHost, IBrowserHost
         }
         else if (downloadItem.IsCanceled)
         {
+            ReleaseDownloadReservation(downloadItem.Id, downloadItem.FullPath);
             ReportStatus($"Download interrupted: {downloadItem.SuggestedFileName}", isWarning: true);
         }
+    }
+
+    private void ReleaseDownloadReservation(uint downloadId, string? fullPath)
+    {
+        string? reservedPath = null;
+        lock (_stateSync)
+        {
+            if (_activeDownloadPaths.Remove(downloadId, out var existing))
+                reservedPath = existing;
+        }
+
+        DownloadFileHelper.ReleaseReservedTargetPath(reservedPath);
+        if (!string.IsNullOrWhiteSpace(fullPath))
+            DownloadFileHelper.ReleaseReservedTargetPath(fullPath);
+    }
+
+    private void ReleaseAllActiveDownloadReservations()
+    {
+        string[] paths;
+        lock (_stateSync)
+        {
+            if (_activeDownloadPaths.Count == 0)
+                return;
+            paths = [.. _activeDownloadPaths.Values];
+            _activeDownloadPaths.Clear();
+        }
+
+        foreach (var path in paths)
+            DownloadFileHelper.ReleaseReservedTargetPath(path);
     }
 
     internal bool TryHandleShortcut(CefKeyEvent keyEvent)

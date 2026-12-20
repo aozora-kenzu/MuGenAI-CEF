@@ -104,8 +104,7 @@
             <Button Grid.Column="1" Classes="btn btn-primary" Content="Restart App"
                     IsVisible="{Binding RequiresPerformanceRestart}"
                     VerticalAlignment="Center"
-                    Click="OnRestartAppClick"
-                    ToolTip.Tip="Save settings and restart MuGenAI-CEF to apply startup CEF flags" />
+                    Click="OnRestartAppClick" />
           </Grid>
 
           <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">

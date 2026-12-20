@@ -70,7 +70,7 @@ public sealed class PortablePaths
         if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        // Enforce single-level child directory directly under data/profiles/.
+        // Paksa hanya direktori anak satu tingkat tepat di bawah data/profiles/.
         var parentDir = Path.GetDirectoryName(candidate);
         if (string.IsNullOrEmpty(parentDir) ||
             !string.Equals(parentDir.TrimEnd(Path.DirectorySeparatorChar), rootFull.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))

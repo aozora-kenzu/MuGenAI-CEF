@@ -5,7 +5,7 @@ using Avalonia.Media;
 
 namespace MuGenAI.App.Views;
 
-// Modal konfirmasi kustom bergaya GitHub Dark (Window terpisah agar tidak tertutup airspace WebView2).
+// Modal konfirmasi kustom bergaya GitHub Dark (Window terpisah agar tidak tertutup airspace CEF).
 // Mendukung gaya destruktif (merah) maupun konfirmasi izin/persetujuan (biru).
 public sealed partial class ConfirmDialogWindow : Window
 {

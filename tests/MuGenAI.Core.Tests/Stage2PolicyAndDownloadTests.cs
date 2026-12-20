@@ -39,6 +39,70 @@ public sealed class Stage2PolicyAndDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task ReserveUniqueTargetPath_AllocatesDistinctPathsUnderConcurrentRequests()
+    {
+        Directory.CreateDirectory(_tempDir);
+        const int requestCount = 16;
+        string[] reserved = [];
+        try
+        {
+            reserved = await Task.WhenAll(Enumerable.Range(0, requestCount)
+                .Select(_ => Task.Run(() => DownloadFileHelper.ReserveUniqueTargetPath(_tempDir, "report.pdf", null))));
+
+            Assert.Equal(requestCount, reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.Contains(Path.GetFullPath(Path.Combine(_tempDir, "report.pdf")), reserved, StringComparer.OrdinalIgnoreCase);
+            for (var i = 1; i < requestCount; i++)
+                Assert.Contains(Path.GetFullPath(Path.Combine(_tempDir, $"report ({i}).pdf")), reserved, StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            foreach (var path in reserved)
+                DownloadFileHelper.ReleaseReservedTargetPath(path);
+        }
+    }
+
+    [Fact]
+    public void ReserveUniqueTargetPath_SkipsCrdownloadAndReleasesOnCancel()
+    {
+        Directory.CreateDirectory(_tempDir);
+        File.WriteAllText(Path.Combine(_tempDir, "clip.mp4.crdownload"), "partial");
+
+        var reservedClip = DownloadFileHelper.ReserveUniqueTargetPath(_tempDir, "clip.mp4", null);
+        try
+        {
+            Assert.Equal(Path.GetFullPath(Path.Combine(_tempDir, "clip (1).mp4")), reservedClip);
+        }
+        finally
+        {
+            DownloadFileHelper.ReleaseReservedTargetPath(reservedClip);
+        }
+
+        var firstDraft = DownloadFileHelper.ReserveUniqueTargetPath(_tempDir, "draft.txt", null);
+        var secondDraft = DownloadFileHelper.ReserveUniqueTargetPath(_tempDir, "draft.txt", null);
+        try
+        {
+            Assert.Equal(Path.GetFullPath(Path.Combine(_tempDir, "draft.txt")), firstDraft);
+            Assert.Equal(Path.GetFullPath(Path.Combine(_tempDir, "draft (1).txt")), secondDraft);
+
+            DownloadFileHelper.ReleaseReservedTargetPath(firstDraft);
+            var reusedDraft = DownloadFileHelper.ReserveUniqueTargetPath(_tempDir, "draft.txt", null);
+            try
+            {
+                Assert.Equal(firstDraft, reusedDraft);
+            }
+            finally
+            {
+                DownloadFileHelper.ReleaseReservedTargetPath(reusedDraft);
+            }
+        }
+        finally
+        {
+            DownloadFileHelper.ReleaseReservedTargetPath(firstDraft);
+            DownloadFileHelper.ReleaseReservedTargetPath(secondDraft);
+        }
+    }
+
+    [Fact]
     public void ServicePolicyHelper_RoutesAuthPopupsAndExternalLinksProperly()
     {
         var museHome = new Uri(ServiceCatalog.Muse.HomeUrl);

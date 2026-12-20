@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -24,7 +25,13 @@ public partial class App : Application
             var settings = settingsStore.LoadSettings();
             var profileStore = new ProfileStore(paths);
             var logHub = new LogHub(paths);
-            logHub.Info("MuGenAI-CEF v2.0.0 starting in portable multi-account mode.");
+            var infoVer = Assembly.GetExecutingAssembly()
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
+                ?? "2.1.2";
+            var plusIdx = infoVer.IndexOf('+');
+            var appVersion = plusIdx > 0 ? infoVer[..plusIdx] : infoVer;
+            logHub.Info($"MuGenAI-CEF v{appVersion} starting in portable multi-account mode.");
 
             var launchRequest = Program.InitialLaunchRequest.Kind != LaunchRequestKind.Default
                 ? Program.InitialLaunchRequest

@@ -5,9 +5,9 @@ using MuGenAI.Core.Services;
 
 namespace MuGenAI.App.Services;
 
-// Ensures a single MuGenAI-CEF instance per portable directory using a Named Mutex + Named Pipe IPC.
-// Second-instance launches (CLI --profile/--split/--launcher or Windows toast clicks) forward a LaunchRequest
-// to the running instance and exit cleanly.
+// Memastikan hanya satu instance MuGenAI-CEF per direktori portabel memakai Named Mutex + Named Pipe IPC.
+// Peluncuran instance kedua (CLI --profile/--split/--launcher atau klik toast Windows) meneruskan LaunchRequest
+// ke instance yang sedang berjalan lalu keluar dengan bersih.
 public sealed class SingleInstanceService : IDisposable
 {
     private readonly string _pipeName;
@@ -36,7 +36,7 @@ public sealed class SingleInstanceService : IDisposable
         bool acquired;
         try
         {
-            // Short wait so Update & Restart handoff can acquire the mutex smoothly.
+            // Jeda singkat agar alur Update & Restart dapat mengambil alih mutex dengan mulus.
             acquired = mutex.WaitOne(TimeSpan.FromSeconds(2));
         }
         catch (AbandonedMutexException)
@@ -114,7 +114,7 @@ public sealed class SingleInstanceService : IDisposable
         }, token);
     }
 
-    // Release mutex & stop listener before Update & Restart spawns the new binary.
+    // Lepaskan mutex & hentikan listener sebelum Update & Restart menjalankan biner baru.
     public void ReleaseForRestart()
     {
         StopListener();
@@ -143,7 +143,7 @@ public sealed class SingleInstanceService : IDisposable
         }
         catch
         {
-            // Ignore cancellation errors during shutdown.
+            // Abaikan error pembatalan saat shutdown.
         }
         _listenerCts.Dispose();
         _listenerCts = null;
@@ -161,7 +161,7 @@ public sealed class SingleInstanceService : IDisposable
         }
         catch
         {
-            // Ignore if mutex is no longer owned by this thread.
+            // Abaikan jika mutex sudah tidak dimiliki oleh thread ini.
         }
     }
 

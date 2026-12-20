@@ -15,8 +15,8 @@ using MuGenAI.Core.Services;
 
 namespace MuGenAI.App.Views;
 
-// Main multi-account dashboard window ("MuGenAI-CEF Launcher") for creating, editing,
-// launching, splitting, clearing, and deleting isolated Muse and Gemini account profiles.
+// Jendela dashboard multi-akun utama ("MuGenAI-CEF Launcher") untuk membuat, mengubah,
+// menjalankan, membagi layar (split), membersihkan sesi, dan menghapus profil akun Muse serta Gemini yang terisolasi.
 public sealed partial class LauncherWindow : Window
 {
     private const double DragThresholdPx = 6.0;
@@ -27,7 +27,7 @@ public sealed partial class LauncherWindow : Window
     private CancellationTokenSource? _cefDownloadCts;
     private bool _disposed;
 
-    // Drag-to-reorder state for account cards
+    // State drag-to-reorder untuk kartu akun
     private ProfileCardViewModel? _dragCard;
     private Border? _dragCardBorder;
     private Control? _dragCardContainer;
@@ -62,8 +62,8 @@ public sealed partial class LauncherWindow : Window
         if (_coordinator.IsShuttingDown)
             return;
 
-        // If any workspace window is running, or CloseToTray is enabled with tray icon active,
-        // hide the Launcher instead of terminating running workspaces.
+        // Jika ada jendela workspace yang berjalan, atau CloseToTray aktif bersama ikon tray,
+        // sembunyikan Launcher daripada menutup workspace yang sedang aktif.
         if (_coordinator.ShouldHideLauncherOnClose())
         {
             e.Cancel = true;
@@ -118,9 +118,20 @@ public sealed partial class LauncherWindow : Window
         if (e.Source is Visual visual && visual.FindAncestorOfType<Button>() is not null)
             return;
 
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximize();
+            return;
+        }
+
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             BeginMoveDrag(e);
     }
+
+    private void ToggleMaximize() =>
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
 
     private void OnLiveLogsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -506,6 +517,7 @@ public sealed partial class LauncherWindow : Window
     private void OnToggleLiveLogsClick(object? sender, RoutedEventArgs e) => ToggleLiveLogs();
     private void OnAboutClick(object? sender, RoutedEventArgs e) => _coordinator.OpenAbout(this);
     private void OnMinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximizeClick(object? sender, RoutedEventArgs e) => ToggleMaximize();
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
     private void OnExitAllClick(object? sender, RoutedEventArgs e) => _coordinator.RequestExit();
 
@@ -615,7 +627,7 @@ public sealed partial class LauncherWindow : Window
         }
         catch
         {
-            // Ignore cancel errors.
+            // Abaikan error pembatalan.
         }
     }
 

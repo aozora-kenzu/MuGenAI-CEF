@@ -11,8 +11,8 @@ namespace MuGenAI.App.Services;
 
 public sealed record ToastActivationTarget(string? ProfileId, ServiceId? FallbackService);
 
-// Displays Windows Toast Notifications when MuGenAI-CEF is in the background or system tray.
-// Clicking a toast focuses the exact account profile window (or launches it) via profileId routing.
+// Menampilkan Windows Toast Notifications saat jendela MuGenAI-CEF berada di latar belakang atau system tray.
+// Mengklik toast akan memfokuskan (atau membuka) jendela profil akun yang tepat melalui routing profileId.
 public sealed class WindowsToastService : IDisposable
 {
     private static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(2.5);
@@ -92,7 +92,7 @@ public sealed class WindowsToastService : IDisposable
                 .AddArgument("service", profile.ServiceId.ToString())
                 .AddText(title)
                 .AddText(body)
-                // Mute Windows default toast audio because MuGenAI-CEF plays its own WAV alert via SoundNotificationService.
+                // Bisukan audio toast bawaan Windows karena MuGenAI-CEF memutar alert WAV sendiri melalui SoundNotificationService.
                 .AddAudio(new Uri("ms-winsoundevent:Notification.Default"), silent: true);
 
             var logoPath = EnsureProfileToastLogoFile(profile) ?? _logoFilePath;
@@ -133,7 +133,7 @@ public sealed class WindowsToastService : IDisposable
             }
             catch
             {
-                // Ignore errors during shutdown.
+                // Abaikan error saat shutdown.
             }
             _registered = false;
         }
@@ -160,13 +160,13 @@ public sealed class WindowsToastService : IDisposable
         }
         catch
         {
-            // Keep focusing even if toast arguments cannot be parsed.
+            // Tetap fokuskan jendela meskipun argumen toast gagal diurai.
         }
 
         _onActivated?.Invoke(new ToastActivationTarget(profileId, fallbackService));
     }
 
-    // WinRT ToastNotification.Tag is limited to 64 characters.
+    // WinRT ToastNotification.Tag dibatasi maksimal 64 karakter.
     private static string BuildSafeToastTag(string profileId, NotificationSoundKind kind)
     {
         var raw = $"{profileId}-{kind}";

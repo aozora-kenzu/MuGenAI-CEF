@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace MuGenAI.Core.Models;
 
-// Curated GitHub Dark-friendly accent colors for distinguishing multi-account profiles.
+// Palet warna aksen bergaya GitHub Dark untuk membedakan profil multi-akun.
 public static class ProfileColorPalette
 {
     public const string DefaultMuseColor = "#58a6ff";
@@ -53,7 +53,7 @@ public static class ProfileColorPalette
     }
 }
 
-// Persistent metadata for an isolated Muse or Gemini account profile stored under data/profiles/<FolderName>.
+// Metadata persisten untuk profil akun Muse atau Gemini terisolasi di bawah data/profiles/<FolderName>.
 public sealed class AccountProfile
 {
     public string Id { get; set; } = string.Empty;
@@ -86,7 +86,7 @@ public sealed class AccountProfile
     };
 }
 
-// Root JSON payload serialized to data/profiles.json.
+// Payload JSON utama yang diserialisasi ke data/profiles.json.
 public sealed class ProfileRegistryData
 {
     public int SchemaVersion { get; set; } = 1;

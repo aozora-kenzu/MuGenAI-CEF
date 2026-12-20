@@ -189,14 +189,14 @@
                          TextTrimming="CharacterEllipsis" />
 
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Classes="btn" Padding="7,3" Click="OnCopyLogsClick" ToolTip.Tip="Copy logs to clipboard">
+                <Button Classes="btn" Padding="7,3" Click="OnCopyLogsClick">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <ctrl:HugeIcon IconName="copy-01" Width="13" Height="13"
                                    Foreground="{StaticResource TextSecondaryBrush}" />
                     <TextBlock Text="Copy" FontSize="11" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button Classes="btn" Padding="7,3" Click="OnClearLogsClick" ToolTip.Tip="Clear Live Logs">
+                <Button Classes="btn" Padding="7,3" Click="OnClearLogsClick">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <ctrl:HugeIcon IconName="delete-02" Width="13" Height="13"
                                    Foreground="{StaticResource AccentRedBrush}" />

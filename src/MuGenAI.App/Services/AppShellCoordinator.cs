@@ -11,8 +11,8 @@ using MuGenAI.Core.Services;
 
 namespace MuGenAI.App.Services;
 
-// Central coordinator for MuGenAI-CEF v2.0.0 multi-account Launcher + Multi-Window CEF lifecycle.
-// Owns the single shared CefRuntimeBootstrap, ProfileStore, LauncherWindow, and all open WorkspaceWindows.
+// Koordinator pusat untuk Launcher multi-akun MuGenAI-CEF v2.0.0 dan siklus hidup CEF multi-jendela.
+// Mengelola satu instance CefRuntimeBootstrap bersama, ProfileStore, LauncherWindow, dan seluruh WorkspaceWindow yang aktif.
 public sealed class AppShellCoordinator
 {
     private readonly IClassicDesktopStyleApplicationLifetime _desktop;
@@ -690,12 +690,15 @@ public sealed class AppShellCoordinator
         _isShuttingDown = true;
         _logHub.Info("Exiting MuGenAI-CEF...");
 
+        var allBrowsersClosed = true;
         try
         {
             var workspacesSnapshot = _workspaces.ToArray();
             if (CefRuntimeBootstrap.IsInitialized && workspacesSnapshot.Length > 0)
             {
-                await Task.WhenAll(workspacesSnapshot.Select(w => w.CloseBrowsersForShutdownAsync(TimeSpan.FromSeconds(5))));
+                var closeResults = await Task.WhenAll(
+                    workspacesSnapshot.Select(w => w.CloseBrowsersForShutdownAsync(TimeSpan.FromSeconds(5))));
+                allBrowsersClosed = closeResults.All(static closed => closed);
             }
 
             foreach (var ws in workspacesSnapshot)
@@ -706,7 +709,7 @@ public sealed class AppShellCoordinator
                 }
                 catch
                 {
-                    // Ignore individual window close errors during exit.
+                    // Abaikan error penutupan jendela individual saat exit.
                 }
             }
 
@@ -716,7 +719,16 @@ public sealed class AppShellCoordinator
         finally
         {
             DisposeServices();
-            CefRuntimeBootstrap.Shutdown();
+            var remainingBrowsers = CefRuntimeBootstrap.ActiveBrowserCount;
+            if (allBrowsersClosed && remainingBrowsers == 0)
+            {
+                CefRuntimeBootstrap.Shutdown();
+            }
+            else if (CefRuntimeBootstrap.IsInitialized)
+            {
+                _logHub.Warn(
+                    $"Skipping CefRuntime.Shutdown() because {Math.Max(remainingBrowsers, 1)} CEF browser instance(s) did not close before timeout.");
+            }
             PurgePendingDeletedFolders("shutdown");
             _desktop.Shutdown();
         }

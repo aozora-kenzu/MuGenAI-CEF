@@ -12,8 +12,24 @@ internal static class CefRuntimeBootstrap
     private static readonly CefColor GitHubDarkColor = new(255, 13, 17, 23);
     private static MuGenAICefApp? _application;
     private static bool _initialized;
+    private static int _activeBrowserCount;
 
     public static bool IsInitialized => _initialized;
+    public static int ActiveBrowserCount => Math.Max(0, Volatile.Read(ref _activeBrowserCount));
+
+    internal static void RegisterActiveBrowser() => Interlocked.Increment(ref _activeBrowserCount);
+
+    internal static void UnregisterActiveBrowser()
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _activeBrowserCount);
+            if (current <= 0)
+                return;
+            if (Interlocked.CompareExchange(ref _activeBrowserCount, current - 1, current) == current)
+                return;
+        }
+    }
 
     public static bool TryExecuteSubprocess(string[] args, out int exitCode)
     {
@@ -119,6 +135,7 @@ internal static class CefRuntimeBootstrap
             {
                 _application = null;
                 _initialized = false;
+                Volatile.Write(ref _activeBrowserCount, 0);
             }
         }
     }

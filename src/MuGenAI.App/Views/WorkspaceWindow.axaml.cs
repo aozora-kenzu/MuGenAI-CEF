@@ -17,8 +17,8 @@ using MuGenAI.Core.Services;
 
 namespace MuGenAI.App.Views;
 
-// Dedicated CEF workspace window hosting either 1 account profile (Single mode) or 2 account profiles
-// side-by-side (Split mode), each with its own isolated CefRequestContext and per-profile zoom/session controls.
+// Jendela workspace CEF khusus yang menampung 1 profil akun (mode Single) atau 2 profil akun
+// berdampingan (mode Split), masing-masing dengan CefRequestContext terisolasi serta kontrol zoom/sesi per profil.
 public sealed partial class WorkspaceWindow : Window
 {
     private sealed class WorkspacePane
@@ -54,6 +54,7 @@ public sealed partial class WorkspaceWindow : Window
     private CancellationTokenSource? _toastCts;
     private bool _isLogsVisible;
     private bool _browsersClosed;
+    private bool _closeAttemptedWithTimeout;
     private bool _closingBrowsers;
     private bool _disposed;
 
@@ -257,19 +258,21 @@ public sealed partial class WorkspaceWindow : Window
         _secondaryPane?.Host.SetSleepWhenHidden(enabled);
     }
 
-    public async Task CloseBrowsersForShutdownAsync(TimeSpan timeout)
+    public async Task<bool> CloseBrowsersForShutdownAsync(TimeSpan timeout)
     {
         if (_browsersClosed)
-            return;
+            return true;
 
         _closingBrowsers = true;
+        var allClosed = false;
         try
         {
             var tasks = new List<Task<bool>>(2) { _primaryPane.Host.CloseBrowserAsync(timeout) };
             if (_secondaryPane is not null)
                 tasks.Add(_secondaryPane.Host.CloseBrowserAsync(timeout));
 
-            await Task.WhenAll(tasks);
+            var results = await Task.WhenAll(tasks);
+            allClosed = results.All(static closed => closed);
         }
         catch (Exception ex)
         {
@@ -277,9 +280,15 @@ public sealed partial class WorkspaceWindow : Window
         }
         finally
         {
-            _browsersClosed = true;
+            if (allClosed)
+                _browsersClosed = true;
+            else
+                _closeAttemptedWithTimeout = true;
+
             _closingBrowsers = false;
         }
+
+        return allClosed;
     }
 
     public void ShowLocalToast(string message, ToastLevel level = ToastLevel.Info, int durationMs = 3500)
@@ -369,7 +378,7 @@ public sealed partial class WorkspaceWindow : Window
     {
         _windowStateService.Save(this);
 
-        if (CefRuntimeBootstrap.IsInitialized && !_browsersClosed)
+        if (CefRuntimeBootstrap.IsInitialized && !_browsersClosed && !_closeAttemptedWithTimeout)
         {
             e.Cancel = true;
             if (!_closingBrowsers)
@@ -590,7 +599,7 @@ public sealed partial class WorkspaceWindow : Window
         }
         catch (OperationCanceledException)
         {
-            // Replaced by newer toast.
+            // Digantikan oleh toast yang lebih baru.
         }
     }
 

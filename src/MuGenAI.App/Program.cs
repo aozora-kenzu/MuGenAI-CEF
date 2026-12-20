@@ -16,8 +16,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // Disable Windows EcoQoS/power throttling before branching into CEF subprocesses
-        // so browser, GPU, and renderer processes all avoid Efficiency Mode frame throttling.
+        // Matikan EcoQoS/power throttling Windows sebelum bercabang ke subprocess CEF
+        // agar proses browser, GPU, dan renderer tidak terkena pembatasan frame Efficiency Mode.
         ProcessPerformanceHelper.DisablePowerThrottling();
 
         if (CefRuntimeBootstrap.TryExecuteSubprocess(args, out var subprocessExitCode))
@@ -57,14 +57,14 @@ internal static class Program
         var win32Options = disableDirectComposition
             ? new Win32PlatformOptions
             {
-                // Compatibility fallback when user explicitly disables DirectComposition.
+                // Fallback kompatibilitas saat pengguna secara eksplisit menonaktifkan DirectComposition.
                 RenderingMode = [Win32RenderingMode.Software],
                 CompositionMode = [Win32CompositionMode.RedirectionSurface]
             }
             : new Win32PlatformOptions
             {
-                // Use lightweight DirectComposition directly (without WinUIComposition WinRT layer)
-                // to avoid extra compositor contention with CEF's DirectComposition child HWND on iGPU.
+                // Gunakan DirectComposition ringan secara langsung (tanpa layer WinRT WinUIComposition)
+                // untuk menghindari perebutan kompositor tambahan dengan child HWND DirectComposition CEF pada iGPU.
                 RenderingMode = [Win32RenderingMode.AngleEgl, Win32RenderingMode.Software],
                 CompositionMode =
                 [
@@ -110,7 +110,7 @@ internal static class Program
             }
             catch
             {
-                // Ignore arguments that are not ToastArguments format.
+                // Abaikan argumen yang bukan berformat ToastArguments.
             }
         }
 

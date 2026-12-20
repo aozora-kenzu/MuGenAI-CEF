@@ -3,6 +3,9 @@ namespace MuGenAI.Core.Services;
 // Pembantu sanitasi nama berkas dan resolusi path unik untuk unduhan portabel ke data/downloads.
 public static class DownloadFileHelper
 {
+    private static readonly object ReservationSync = new();
+    private static readonly HashSet<string> ActiveReservations = new(StringComparer.OrdinalIgnoreCase);
+
     private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CON", "PRN", "AUX", "NUL",
@@ -86,20 +89,66 @@ public static class DownloadFileHelper
 
     public static string ResolveUniqueTargetPath(string downloadsDirectory, string? suggestedPathOrName, string? sourceUri)
     {
+        lock (ReservationSync)
+        {
+            return FindNextAvailablePathLocked(downloadsDirectory, suggestedPathOrName, sourceUri);
+        }
+    }
+
+    // Mereservasi path target secara atomik untuk mencegah race condition antar unduhan bersamaan.
+    public static string ReserveUniqueTargetPath(string downloadsDirectory, string? suggestedPathOrName, string? sourceUri)
+    {
+        lock (ReservationSync)
+        {
+            var candidate = FindNextAvailablePathLocked(downloadsDirectory, suggestedPathOrName, sourceUri);
+            ActiveReservations.Add(candidate);
+            return candidate;
+        }
+    }
+
+    public static void ReleaseReservedTargetPath(string? targetPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+            return;
+
+        string normalized;
+        try
+        {
+            normalized = Path.GetFullPath(targetPath);
+        }
+        catch
+        {
+            return;
+        }
+
+        lock (ReservationSync)
+        {
+            ActiveReservations.Remove(normalized);
+        }
+    }
+
+    private static string FindNextAvailablePathLocked(string downloadsDirectory, string? suggestedPathOrName, string? sourceUri)
+    {
         Directory.CreateDirectory(downloadsDirectory);
 
         var fileName = ResolveSafeFileName(suggestedPathOrName, sourceUri);
-        var fullPath = Path.Combine(downloadsDirectory, fileName);
-        if (!File.Exists(fullPath))
+        var fullPath = Path.GetFullPath(Path.Combine(downloadsDirectory, fileName));
+        if (!IsPathTakenLocked(fullPath))
             return fullPath;
 
         var stem = Path.GetFileNameWithoutExtension(fileName);
         var ext = Path.GetExtension(fileName);
         for (var i = 1; ; i++)
         {
-            var candidate = Path.Combine(downloadsDirectory, $"{stem} ({i}){ext}");
-            if (!File.Exists(candidate))
+            var candidate = Path.GetFullPath(Path.Combine(downloadsDirectory, $"{stem} ({i}){ext}"));
+            if (!IsPathTakenLocked(candidate))
                 return candidate;
         }
     }
+
+    private static bool IsPathTakenLocked(string fullPath) =>
+        ActiveReservations.Contains(fullPath) ||
+        File.Exists(fullPath) ||
+        File.Exists(fullPath + ".crdownload") ||
+        Directory.Exists(fullPath);
 }

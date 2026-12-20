@@ -2,7 +2,7 @@ using MuGenAI.Core.Models;
 
 namespace MuGenAI.Core.Services;
 
-// Pemetaan tombol virtual Win32 untuk pintasan Ctrl+1/2/3/R/L/Q dari WebView2 AcceleratorKeyPressed.
+// Pemetaan tombol virtual Win32 untuk pintasan Ctrl+1/2/3/R/L/Q dari CEF OnPreKeyEvent.
 public static class ShortcutKeyMapper
 {
     public const uint Vk1 = 0x31;
