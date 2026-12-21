@@ -36,6 +36,9 @@ Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> + <strong>
 
 ---
 
+> [!IMPORTANT]
+> **Unofficial Application Disclaimer:** **MuGenAI-CEF** is an **unofficial**, independent, open-source third-party desktop wrapper and multi-account launcher. It is **not affiliated with, endorsed by, sponsored by, or officially connected to Muse AI (`muse.ai`), Meta Platforms, Inc., Gemini (`gemini.google.com`), or Google LLC.** All product names, logos, and trademarks (`Muse`, `Muse AI`, `Meta`, `Gemini`, `Google`) belong to their respective owners.
+
 ## Overview
 
 **MuGenAI-CEF v2** is a single-file, portable Windows multi-account Launcher and desktop client for `muse.ai` and [Gemini](https://gemini.google.com), built with **.NET 10**, **Avalonia UI 12**, and **Chromium Embedded Framework (CEF via `CefGlue.Next`)**.
@@ -198,6 +201,12 @@ MuGenAI-CEF/
 - Website: [botsec.dev](https://botsec.dev)
 - Telegram: [@AozoraKZ](https://t.me/AozoraKZ)
 - Repository: [github.com/aozora-kenzu/MuGenAI-CEF](https://github.com/aozora-kenzu/MuGenAI-CEF)
+
+## Disclaimer
+
+**MuGenAI-CEF** is an **unofficial** third-party desktop client created by the community. It is **not an official product of, nor affiliated with, endorsed by, or sponsored by Muse AI (`muse.ai`), Meta Platforms, Inc., Gemini (`gemini.google.com`), or Google LLC.**
+
+This application simply hosts the official web interfaces (`https://muse.ai` and `https://gemini.google.com`) inside isolated local Chromium Embedded Framework (CEF) profiles on your computer. All trademarks, logos, brand names, and web content belong to their respective owners (`Meta Platforms, Inc.` / `Muse AI` and `Google LLC` / `Gemini`).
 
 ## License
 
