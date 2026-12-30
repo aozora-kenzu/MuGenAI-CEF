@@ -198,7 +198,7 @@ MuGenAI-CEF/
 - Developer: Aozora Kenzu
 - Organization: AKZ Team
 - Email: [aozora@botsec.dev](mailto:aozora@botsec.dev)
-- Website: [botsec.dev](https://botsec.dev)
+- Website: [akzhub.dev](https://akzhub.dev)
 - Telegram: [@AozoraKZ](https://t.me/AozoraKZ)
 - Repository: [github.com/aozora-kenzu/MuGenAI-CEF](https://github.com/aozora-kenzu/MuGenAI-CEF)
 
